@@ -18,21 +18,23 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION fn_validar_preco_inscricao(p_pessoa bigint, p_preco bigint, p_data timestamp) RETURNS void
+CREATE FUNCTION fn_validar_preco_inscricao(
+    p_pessoa bigint, p_edicao bigint, p_faixa smallint, p_tp varchar(20), p_data timestamp
+) RETURNS void
 LANGUAGE plpgsql STABLE SET search_path = eventos AS $$
 DECLARE
-    v_tp       varchar(20);
+    v_tp       varchar(20) := p_tp;
     v_dia      date := CAST(p_data AS date);
     v_vigente  boolean;
     v_anterior boolean;
 BEGIN
-    SELECT p.tp_associacao INTO v_tp
-      FROM tbl_preco p
-      JOIN tbl_faixa_inscricao f ON f.cp_id_faixa = p.ce_faixa
-     WHERE p.cp_id_preco = p_preco
-       AND f.dt_inicio_faixa <= p_data
-       AND p_data < f.dt_fim_faixa;
-    IF v_tp IS NULL THEN
+    IF NOT EXISTS (
+        SELECT 1 FROM tbl_faixa_inscricao
+         WHERE ce_edicao = p_edicao
+           AND nr_faixa = p_faixa
+           AND dt_inicio_faixa <= p_data
+           AND p_data < dt_fim_faixa
+    ) THEN
         RAISE EXCEPTION 'fn_validar_preco_inscricao: a faixa do preço não está vigente na data da inscrição';
     END IF;
     v_vigente := EXISTS (
@@ -68,7 +70,11 @@ BEGIN
     SELECT p.vl_inscricao, p.vl_associacao, i.ce_beneficio
       INTO v_insc, v_assoc, v_beneficio
       FROM tbl_inscricao i
-      JOIN tbl_preco p ON p.cp_id_preco = i.ce_preco
+      JOIN tbl_preco p
+        ON p.ce_edicao = i.ce_edicao
+       AND p.nr_categoria = i.nr_categoria
+       AND p.nr_faixa = i.nr_faixa
+       AND p.tp_associacao = i.tp_associacao
      WHERE i.cp_id_inscricao = p_inscricao;
     SELECT COALESCE(MAX(nr_item), 0) INTO v_nr FROM tbl_item_financeiro WHERE ce_inscricao = p_inscricao;
 
@@ -97,17 +103,11 @@ $$;
 
 CREATE FUNCTION fn_inscricao_insert() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
-DECLARE
-    v_dias smallint;
 BEGIN
     IF NEW.status_inscricao <> 'INICIADA' THEN
         RAISE EXCEPTION 'fn_inscricao_insert: toda inscrição começa como INICIADA';
     END IF;
-    PERFORM fn_validar_preco_inscricao(NEW.ce_pessoa, NEW.ce_preco, NEW.dt_inscricao);
-    SELECT nr_dias_reserva INTO v_dias
-      FROM tbl_edicao_evento
-     WHERE cp_id_edicao = fn_edicao_do_preco(NEW.ce_preco);
-    NEW.dt_validade_preco := NEW.dt_inscricao + v_dias * INTERVAL '1' DAY;
+    PERFORM fn_validar_preco_inscricao(NEW.ce_pessoa, NEW.ce_edicao, NEW.nr_faixa, NEW.tp_associacao, NEW.dt_inscricao);
     RETURN NEW;
 END;
 $$;
@@ -133,7 +133,6 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 DECLARE
     v_b      tbl_beneficio%ROWTYPE;
     v_dia    date;
-    v_edicao bigint;
 BEGIN
     IF NEW.ce_beneficio IS NULL THEN
         RETURN NEW;
@@ -144,9 +143,10 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    SELECT * INTO v_b FROM tbl_beneficio WHERE cp_id_beneficio = NEW.ce_beneficio FOR UPDATE;
+    -- Bloqueio ISO: UPDATE sem efeito no benefício serializa os usos concorrentes antes das contagens.
+    UPDATE tbl_beneficio SET nr_limite_periodo = nr_limite_periodo WHERE cp_id_beneficio = NEW.ce_beneficio;
+    SELECT * INTO v_b FROM tbl_beneficio WHERE cp_id_beneficio = NEW.ce_beneficio;
     v_dia := CAST(NEW.dt_uso_beneficio AS date);
-    v_edicao := fn_edicao_do_preco(NEW.ce_preco);
 
     IF v_dia < v_b.dt_inicio_vigencia OR v_dia > v_b.dt_fim_vigencia THEN
         RAISE EXCEPTION 'fn_inscricao_beneficio: benefício fora da vigência';
@@ -167,11 +167,9 @@ BEGIN
     END IF;
     IF EXISTS (
         SELECT 1 FROM tbl_inscricao i
-          JOIN tbl_preco p ON p.cp_id_preco = i.ce_preco
-          JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
          WHERE i.ce_beneficio = NEW.ce_beneficio
            AND i.ce_pessoa = NEW.ce_pessoa
-           AND c.ce_edicao = v_edicao
+           AND i.ce_edicao = NEW.ce_edicao
            AND i.cp_id_inscricao <> NEW.cp_id_inscricao
            AND i.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
     ) THEN
@@ -184,10 +182,8 @@ BEGIN
         RAISE EXCEPTION 'fn_inscricao_beneficio: limite do benefício no período atingido';
     END IF;
     IF (SELECT COUNT(*) FROM tbl_inscricao i
-          JOIN tbl_preco p ON p.cp_id_preco = i.ce_preco
-          JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
          WHERE i.ce_beneficio = NEW.ce_beneficio
-           AND c.ce_edicao = v_edicao
+           AND i.ce_edicao = NEW.ce_edicao
            AND i.cp_id_inscricao <> NEW.cp_id_inscricao
            AND i.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')) >= v_b.nr_limite_por_edicao THEN
         RAISE EXCEPTION 'fn_inscricao_beneficio: limite do benefício na edição atingido';
@@ -203,35 +199,38 @@ FOR EACH ROW EXECUTE FUNCTION fn_inscricao_beneficio();
 CREATE FUNCTION fn_inscricao_update() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 DECLARE
-    v_edicao tbl_edicao_evento%ROWTYPE;
-    v_exige  boolean;
+    v_edicao      tbl_edicao_evento%ROWTYPE;
+    v_exige       boolean;
+    v_preco_mudou boolean;
 BEGIN
     IF OLD.status_inscricao IN ('CANCELADA', 'EXPIRADA', 'CONCLUIDA') THEN
         RAISE EXCEPTION 'fn_inscricao_update: inscrição % finalizada não pode ser alterada', OLD.cp_id_inscricao;
     END IF;
     IF NEW.ce_pessoa <> OLD.ce_pessoa
-       OR NEW.dt_inscricao <> OLD.dt_inscricao
-       OR NEW.dt_validade_preco <> OLD.dt_validade_preco THEN
-        RAISE EXCEPTION 'fn_inscricao_update: pessoa, data da inscrição e validade do preço são imutáveis';
+       OR NEW.dt_inscricao <> OLD.dt_inscricao THEN
+        RAISE EXCEPTION 'fn_inscricao_update: pessoa e data da inscrição são imutáveis';
+    END IF;
+    IF NEW.ce_edicao <> OLD.ce_edicao THEN
+        RAISE EXCEPTION 'fn_inscricao_update: o novo preço pertence a outra edição';
     END IF;
 
-    IF NEW.ce_preco <> OLD.ce_preco OR NEW.ce_beneficio IS DISTINCT FROM OLD.ce_beneficio THEN
+    v_preco_mudou := NEW.nr_categoria <> OLD.nr_categoria
+                  OR NEW.nr_faixa <> OLD.nr_faixa
+                  OR NEW.tp_associacao <> OLD.tp_associacao;
+
+    IF v_preco_mudou OR NEW.ce_beneficio IS DISTINCT FROM OLD.ce_beneficio THEN
         IF OLD.status_inscricao NOT IN ('INICIADA', 'AGUARDANDO_VALIDACAO', 'AGUARDANDO_PAGAMENTO') THEN
             RAISE EXCEPTION 'fn_inscricao_update: preço e benefício só mudam antes do pagamento';
         END IF;
-        IF NEW.ce_preco <> OLD.ce_preco THEN
-            IF fn_edicao_do_preco(NEW.ce_preco) <> fn_edicao_do_preco(OLD.ce_preco) THEN
-                RAISE EXCEPTION 'fn_inscricao_update: o novo preço pertence a outra edição';
-            END IF;
-            PERFORM fn_validar_preco_inscricao(NEW.ce_pessoa, NEW.ce_preco, NEW.dt_inscricao);
+        IF v_preco_mudou THEN
+            PERFORM fn_validar_preco_inscricao(NEW.ce_pessoa, NEW.ce_edicao, NEW.nr_faixa, NEW.tp_associacao, NEW.dt_inscricao);
         END IF;
     END IF;
 
-    SELECT * INTO v_edicao FROM tbl_edicao_evento WHERE cp_id_edicao = fn_edicao_do_preco(NEW.ce_preco);
-    SELECT c.ind_exige_comprovacao INTO v_exige
-      FROM tbl_preco p
-      JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
-     WHERE p.cp_id_preco = NEW.ce_preco;
+    SELECT * INTO v_edicao FROM tbl_edicao_evento WHERE cp_id_edicao = NEW.ce_edicao;
+    SELECT ind_exige_comprovacao INTO v_exige
+      FROM tbl_categoria_inscricao
+     WHERE ce_edicao = NEW.ce_edicao AND nr_categoria = NEW.nr_categoria;
 
     IF NEW.status_inscricao <> OLD.status_inscricao THEN
         IF NOT (
@@ -257,7 +256,8 @@ BEGIN
             NEW.dt_confirmacao := COALESCE(NEW.dt_confirmacao, LOCALTIMESTAMP);
         ELSIF NEW.status_inscricao = 'CANCELADA' THEN
             NEW.dt_cancelamento := COALESCE(NEW.dt_cancelamento, LOCALTIMESTAMP);
-        ELSIF NEW.status_inscricao = 'EXPIRADA' AND NEW.dt_validade_preco >= LOCALTIMESTAMP THEN
+        ELSIF NEW.status_inscricao = 'EXPIRADA'
+              AND NEW.dt_inscricao + v_edicao.nr_dias_reserva * INTERVAL '1' DAY >= LOCALTIMESTAMP THEN
             RAISE EXCEPTION 'fn_inscricao_update: o prazo de reserva ainda não terminou';
         ELSIF NEW.status_inscricao = 'CONCLUIDA' AND v_edicao.dt_fim_evento >= CURRENT_DATE THEN
             RAISE EXCEPTION 'fn_inscricao_update: a edição ainda não terminou';
@@ -265,7 +265,7 @@ BEGIN
     END IF;
 
     IF NEW.status_inscricao = 'AGUARDANDO_PAGAMENTO'
-       AND (NEW.status_inscricao <> OLD.status_inscricao OR NEW.ce_preco <> OLD.ce_preco)
+       AND (NEW.status_inscricao <> OLD.status_inscricao OR v_preco_mudou)
        AND v_exige
        AND NOT EXISTS (
            SELECT 1 FROM tbl_documento_comprovacao
@@ -285,9 +285,11 @@ CREATE FUNCTION fn_inscricao_pos_update() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 DECLARE
     v_edicao tbl_edicao_evento%ROWTYPE;
-    v_tp     varchar(20);
 BEGIN
-    IF NEW.ce_preco <> OLD.ce_preco OR NEW.ce_beneficio IS DISTINCT FROM OLD.ce_beneficio THEN
+    IF NEW.nr_categoria <> OLD.nr_categoria
+       OR NEW.nr_faixa <> OLD.nr_faixa
+       OR NEW.tp_associacao <> OLD.tp_associacao
+       OR NEW.ce_beneficio IS DISTINCT FROM OLD.ce_beneficio THEN
         UPDATE tbl_item_financeiro
            SET status_item = 'SUBSTITUIDO'
          WHERE ce_inscricao = NEW.cp_id_inscricao
@@ -305,8 +307,7 @@ BEGIN
            SET status_inscricao_atividade = 'CONFIRMADA'
          WHERE ce_inscricao = NEW.cp_id_inscricao
            AND status_inscricao_atividade = 'RESERVADA';
-        SELECT tp_associacao INTO v_tp FROM tbl_preco WHERE cp_id_preco = NEW.ce_preco;
-        IF v_tp IN ('COMBO_NOVA', 'COMBO_RENOVACAO') THEN
+        IF NEW.tp_associacao IN ('COMBO_NOVA', 'COMBO_RENOVACAO') THEN
             INSERT INTO tbl_periodo_associacao (ce_pessoa, ce_inscricao_origem, dt_inicio_associacao, dt_fim_associacao)
             VALUES (
                 NEW.ce_pessoa,
@@ -326,16 +327,24 @@ BEGIN
            SET status_item = 'CANCELADO'
          WHERE ce_inscricao = NEW.cp_id_inscricao
            AND status_item = 'VALIDO';
-        UPDATE tbl_trabalho
+        -- Libera a cobertura dos trabalhos. A que gerou sobretaxa fica presa pela FK do item
+        -- (histórico) e deixa de contar na regra de uma cobertura por trabalho (06_publicacao).
+        UPDATE tbl_autoria
            SET ce_inscricao_cobertura = NULL
-         WHERE ce_inscricao_cobertura = NEW.cp_id_inscricao;
+         WHERE ce_inscricao_cobertura = NEW.cp_id_inscricao
+           AND NOT EXISTS (
+               SELECT 1 FROM tbl_item_financeiro f
+                WHERE f.ce_inscricao = tbl_autoria.ce_inscricao_cobertura
+                  AND f.ce_edicao_trabalho = tbl_autoria.ce_edicao
+                  AND f.nr_trabalho = tbl_autoria.nr_trabalho
+           );
         UPDATE tbl_pagamento
            SET status_pagamento = CASE WHEN NEW.status_inscricao = 'CANCELADA' THEN 'CANCELADO' ELSE 'EXPIRADO' END
          WHERE ce_inscricao = NEW.cp_id_inscricao
            AND status_pagamento = 'PENDENTE';
 
         IF NEW.status_inscricao = 'CANCELADA' THEN
-            SELECT * INTO v_edicao FROM tbl_edicao_evento WHERE cp_id_edicao = fn_edicao_do_preco(NEW.ce_preco);
+            SELECT * INTO v_edicao FROM tbl_edicao_evento WHERE cp_id_edicao = NEW.ce_edicao;
             IF v_edicao.pc_reembolso > 0
                AND NEW.dt_cancelamento <= v_edicao.dt_inicio_evento - v_edicao.nr_dias_limite_reembolso * INTERVAL '1' DAY THEN
                 UPDATE tbl_pagamento

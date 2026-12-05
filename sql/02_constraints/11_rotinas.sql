@@ -6,7 +6,11 @@ BEGIN ATOMIC
     UPDATE tbl_inscricao
        SET status_inscricao = 'EXPIRADA'
      WHERE status_inscricao IN ('INICIADA', 'AGUARDANDO_VALIDACAO', 'AGUARDANDO_PAGAMENTO')
-       AND dt_validade_preco < LOCALTIMESTAMP;
+       AND EXISTS (
+           SELECT 1 FROM tbl_edicao_evento e
+            WHERE e.cp_id_edicao = tbl_inscricao.ce_edicao
+              AND tbl_inscricao.dt_inscricao + e.nr_dias_reserva * INTERVAL '1' DAY < LOCALTIMESTAMP
+       );
     UPDATE tbl_inscricao_atividade
        SET status_inscricao_atividade = 'EXPIRADA'
      WHERE status_inscricao_atividade = 'RESERVADA'
