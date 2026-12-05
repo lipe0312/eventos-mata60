@@ -1,0 +1,113 @@
+\section{Novo banco de dados}
+\label{sec:novobanco}
+
+\subsection{Modelos conceitual e lógico}
+
+As Figuras~\ref{fig:mer-macro2} e~\ref{fig:logico-macro2} mostram os modelos do Marco 2 inteiros, feitos no brModelo com a mesma notação do Marco 1 \cite{chen1976,heuser2009}. Os links públicos do conceitual e do lógico, nessa ordem, são:
+\begin{flushleft}\footnotesize
+\url{https://app.brmodeloweb.com/publicview/6b1390a8f1d90721f9e0c60e}\\
+\url{https://app.brmodeloweb.com/publicview/6b1390c8f1d90721f9e0c615}
+\end{flushleft}
+\noindent Os recortes da Seção~\ref{sec:melhorias} mostram de perto cada trecho alterado.
+
+O MER passou a ter 21 entidades: 12 fortes, 5 fracas e 4 associativas. A entidade nova é Autoria, que era o relacionamento Assina. Os relacionamentos continuam sendo 30, e o banco continua com 24 tabelas. No Marco 1 eram 20 entidades (7 fortes, 10 fracas e 3 associativas).
+
+\subsection{Tradução para o modelo relacional}
+
+As regras de tradução do Marco 1 continuam valendo. A Tabela~\ref{tab:traducao} lista só o que mudou.
+
+{\footnotesize
+\begin{longtable}{@{}L{3.4cm} L{5.3cm} L{5.3cm}@{}}
+\caption{Regras de tradução que mudaram no Marco 2}\label{tab:traducao}\\
+\toprule
+Elemento do MER & Tradução & Exemplo\\
+\midrule
+\endfirsthead
+\toprule
+Elemento do MER & Tradução & Exemplo\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Entidade fraca & PK = chave da dona + identificador parcial; a parte da dona também é FK & \cod{tbl_atividade}: PK (\cod{ce_edicao}, \cod{nr_atividade})\\
+Entidade associativa & PK composta pelas FKs das entidades ligadas, mais um discriminador quando o par se repete & \cod{tbl_preco}: (\cod{ce_edicao}, \cod{nr_categoria}, \cod{nr_faixa}, \cod{tp_associacao}); \cod{tbl_autoria}: (\cod{ce_edicao}, \cod{nr_trabalho}, \cod{ce_pessoa})\\
+Duas FKs para fracas da mesma dona & As FKs compostas compartilham a coluna da edição, que aparece uma vez & \cod{tbl_preco} e \cod{tbl_restricao_atividade}: um só \cod{ce_edicao} para Categoria e Faixa, ou Atividade e Categoria\\
+FK para chave alternativa & UNIQUE de destino declarada na tabela referenciada & Inscrição: UNIQUE (\cod{cp_id_inscricao}, \cod{ce_pessoa}, \cod{ce_edicao}); Autoria: UNIQUE (\cod{ce_edicao}, \cod{nr_trabalho}, \cod{ce_inscricao_cobertura})\\
+FK com colunas anuláveis & Comportamento padrão do ISO (MATCH SIMPLE): com alguma coluna nula, a FK não é verificada & Item Financeiro de atividade ou de sobretaxa; atividade do certificado\\
+Ação referencial & Todas as FKs ficam \cod{NO ACTION}. Com \cod{CASCADE}, a troca de edição seria propagada e o E13-U1 voltaria a passar & todas as tabelas\\
+\end{longtable}
+}
+
+\subsection{Banco populado}
+
+O \cod{sql/main.sql} cria e povoa o banco do zero, como no Marco 1. A carga é a mesma, adaptada às chaves novas. A Tabela~\ref{tab:volumes} mostra as dez maiores tabelas. Sete passam de cinco mil linhas.
+
+\begin{table}[htb]
+\centering
+\caption{Volume das maiores tabelas no banco do Marco 2}
+\label{tab:volumes}
+\footnotesize
+\begin{tabular}{@{}lr@{\hspace{2em}}lr@{}}
+\toprule
+Tabela & Linhas & Tabela & Linhas\\
+\midrule
+\cod{tbl_auditoria} & 68.104 & \cod{tbl_vinculo_institucional} & 6.600\\
+\cod{tbl_resposta_termo} & 18.000 & \cod{tbl_pessoa} & 6.000\\
+\cod{tbl_item_financeiro} & 12.268 & \cod{tbl_documento_comprovacao} & 4.972\\
+\cod{tbl_inscricao} & 9.000 & \cod{tbl_inscricao_atividade} & 4.509\\
+\cod{tbl_pagamento} & 8.723 & \cod{tbl_certificado} & 3.645\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A única diferença em relação ao Marco 1 está em \cod{tbl_item_financeiro}, que passou de 12.348 para 12.268 linhas. A carga cobre vários trabalhos de uma vez com um único \cod{UPDATE}, e o trigger de sobretaxa do Marco 1 cobrava todos os trabalhos cobertos nesse comando, inclusive os que estavam dentro do limite da edição. Com a correção, as taxas de publicação caíram de 120 para 40. A distribuição das inscrições por situação ficou igual à do Marco 1.
+
+\subsection{Testes}
+
+Os testes ficam em \cod{sql/99_testes}. Cada arquivo roda numa transação desfeita no final e termina com o total de casos, de acertos e de falhas. O \cod{01_restricoes.sql} é a bateria do Marco 1 traduzida para as chaves novas, com FKs no lugar dos triggers removidos. O \cod{02_readequacao.sql} cobre os casos da ficha, as decisões D1, D2 e D3, a sobretaxa e a ausência de \cod{FOR UPDATE}. Rodamos os dois duas vezes, cada vez num banco recriado do zero. O resultado foi o mesmo nas duas rodadas: 73 casos, 73 acertos e nenhuma falha no primeiro arquivo, e 34 casos, 34 acertos e nenhuma falha no segundo.
+
+Os comandos da ficha usam as colunas \cod{cp_id_*}, que não existem mais, e por isso falham no banco novo antes de chegar a qualquer regra. Os testes usam a tradução deles para as chaves novas. A Tabela~\ref{tab:casos} mostra o resultado de cada caso.
+
+{\footnotesize
+\begin{longtable}{@{}L{1.6cm} L{2.0cm} L{10.4cm}@{}}
+\caption{Casos da ficha no banco do Marco 2}\label{tab:casos}\\
+\toprule
+Caso & Marco 1 & Marco 2\\
+\midrule
+\endfirsthead
+\toprule
+Caso & Marco 1 & Marco 2\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+E13-U1 & aceito & recusado por \cod{fk_preco_categoria}\\
+E13-I2 & aceito & recusado por \cod{fk_inscricao_preco}: não há preço que una categoria e faixa de edições diferentes\\
+E13-U2 & aceito & recusado por \cod{fk_autoria_trabalho}\\
+E13-U4 & aceito & recusado por \cod{fk_autoria_cobertura}\\
+E13-U3 & aceito & recusado por \cod{fk_inscricao_atividade_atividade}; o certificado continua válido na edição e na atividade de origem\\
+E13-I1 & aceito & aceito, conforme a regra documentada: as seleções já feitas continuam. Uma seleção nova fora da restrição é recusada\\
+\end{longtable}
+}
+
+Nos casos U1, U2 e U3 há um detalhe. A tradução literal, que só troca a edição (\cod{SET ce_edicao = 4}), é recusada pela PK, porque a edição 4 já tem uma categoria, um trabalho ou uma atividade com o mesmo número. Para testar a regra de fato, os testes também movem a linha para um número livre na edição de destino. Nesse caso, quem recusa é a FK indicada na tabela.
+
+As decisões do grupo também têm teste. A validade calculada na visão é igual a \cod{dt_inscricao} mais \cod{nr_dias_reserva} (D1). Mudar a agregadora de uma edição já aberta é recusado por \cod{fn_edicao_politica} (D2). Uma segunda autoria coberta no mesmo trabalho é recusada por \cod{fn_autoria_cobertura_unica}, e uma cobertura histórica presa por sobretaxa cancelada não impede um coautor de cobrir o trabalho (D3). Na sobretaxa, um \cod{UPDATE} de várias linhas e vários \cod{UPDATE}s de uma linha cobram os mesmos excedentes. Por fim, todas as FKs são \cod{NO ACTION} e nenhuma função contém \cod{FOR UPDATE} ou \cod{FOR SHARE}.
+
+\begin{landscape}
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio,trim=35 37 95 35,clip]{mer-macro2}
+\caption{Modelo conceitual do Marco 2}
+\label{fig:mer-macro2}
+\end{figure}
+\end{landscape}
+
+\begin{landscape}
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio,trim=34 34 171 34,clip]{logico-macro2}
+\caption{Modelo lógico do Marco 2: colunas compartilhadas por duas chaves estrangeiras aparecem uma vez; as notas indicam as FKs compostas e as UNIQUE de destino}
+\label{fig:logico-macro2}
+\end{figure}
+\end{landscape}

@@ -1,0 +1,69 @@
+% Justificativa de cada consulta, copiada dos cabeçalhos de sql/06_consultas/*/Qnn.sql (branch marco2)
+{\footnotesize
+\begin{longtable}{@{}l L{13.8cm}@{}}
+\caption{Justificativa de cada consulta em relação aos seus requisitos}\label{tab:justificativas}\\
+\toprule
+Q & Justificativa\\
+\midrule
+\endfirsthead
+\toprule
+Q & Justificativa\\
+\midrule
+\endhead
+\midrule
+\multicolumn{2}{r@{}}{\emph{continua na próxima página}}\\
+\endfoot
+\bottomrule
+\endlastfoot
+Q01 & É o relatório i do RF26 (por evento e categoria); usa as edições de cada evento (RF1) e as categorias definidas por edição (RF5).\\
+Q02 & Completa o relatório i do RF26 na dimensão instituição, usando o vínculo com período do RF16 avaliado na data da inscrição.\\
+Q03 & É o relatório ii do RF26; ao mostrar a faixa comprada em cada dia, expõe o efeito das faixas de preço (RF6) sobre as vendas.\\
+Q04 & É o relatório iii do RF26 e mostra a distribuição do ciclo de vida da inscrição definido no RF9.\\
+Q05 & É o relatório v do RF26 e separa a receita pelas formas de pagamento previstas no RF14.\\
+Q06 & É o relatório vi do RF26 e mede o uso dos benefícios institucionais do RF17.\\
+Q07 & É o relatório x do RF26 (presença por dia), medido pelo credenciamento registrado conforme o RF20.\\
+Q08 & É o relatório x do RF26 (presença por atividade), usando a presença registrada por atividade do RF21.\\
+Q09 & É o relatório xi do RF26 nas dimensões UF e categoria; a UF do participante existe por causa do RE13.\\
+Q10 & É o relatório xii do RF26, sobre os documentos de comprovação de categoria exigidos pelo RF8.\\
+Q11 & Mostra a tabela de preços por faixa (RF6) e o acréscimo a cada mudança de faixa, que é a base do valor congelado pelo RE1.\\
+Q12 & O RF7 prevê modalidades de inscrição com associação embutida (COMBO); a consulta mede a adesão a cada uma dentro da categoria.\\
+Q13 & O RF4 registra os períodos de associação; comparar cada período com o anterior da mesma pessoa mostra se as renovações são contínuas.\\
+Q14 & O RE17 restringe atividades a algumas categorias e o RF10 trata da seleção de atividades; a consulta lista as restrições e o uso de cada atividade restrita.\\
+Q15 & O RF11 limita a capacidade das atividades; a consulta compara as seleções ativas com a capacidade e ordena as mais disputadas de cada edição.\\
+Q16 & O RF12 exige saber a origem de cada valor cobrado; a consulta decompõe o devido pelos tipos de item financeiro válidos.\\
+Q17 & O RF13 admite várias tentativas de pagamento por inscrição e o RF14 define as formas; a consulta mede o sucesso de cada forma.\\
+Q18 & O RF14 obriga data de vencimento para boleto e empenho; a consulta lista os pendentes vencidos que o financeiro precisa cobrar.\\
+Q19 & O RF15 define a política de reembolso da edição e o RE15 registra o reembolso no próprio pagamento; a consulta põe os dois lado a lado.\\
+Q20 & O RE14 registra o tipo de vínculo e o RF16 o vínculo com período; cruzar o tipo com a categoria permite conferir, por exemplo, estudantes inscritos como estudante.\\
+Q21 & O RF18 exige trabalhos com pelo menos um autor; a consulta mostra o volume de trabalhos e o tamanho das equipes de autores.\\
+Q22 & O RF19 e o RE9 exigem que a cobertura venha de uma inscrição em categoria de autor; a consulta mostra de que categorias vêm as coberturas.\\
+Q23 & O RF22 trata da emissão de certificados e o RE16 da revogação; a consulta resume os certificados de cada edição pelos dois eixos.\\
+Q24 & O RF23 guarda termos versionados e as respostas de cada inscrição; a consulta mede a taxa de aceite de cada versão por edição.\\
+Q25 & O RF24 exige uma equipe de organização por edição; a consulta lista a equipe por papel e mostra quem atua em várias edições.\\
+Q26 & O RF25 exige rastreabilidade das operações e as transições de situação do RF9 ficam na auditoria; a consulta mostra o volume por edição e mês.\\
+Q27 & O RF2 liga edições co-localizadas e o RE3 libera as atividades das agregadas a quem se inscreve na agregadora; a consulta mede esse uso, inclusive quando ele é zero.\\
+Q28 & O RF3 mantém o cadastro único de participantes; a consulta descreve o público de cada evento por país e idade, variante do relatório xi do RF26.\\
+Q29 & O RF1 mantém as edições de cada evento; comparar cada edição com a anterior dá a visão temporal do relatório i do RF26.\\
+Q30 & O RE5 marca como SUBSTITUIDO os itens anteriores a uma troca de categoria e o RF27 exige que esses valores antigos continuem reproduzíveis; categorias sem troca aparecem com zero.\\
+Q31 & É o relatório iv do RF26; a receita bruta soma os pagamentos confirmados ou estornados (RF13), a líquida desconta o reembolso (RE15) e o devido vem dos itens válidos.\\
+Q32 & O RF13 só quita a inscrição com pagamento confirmado, o RF12 define o devido pelos itens e o RF9 controla a situação; a consulta acha onde os três não batem.\\
+Q33 & É o relatório vii do RF26; comparar a ordem de chegada com a capacidade verifica o RF11 e o resultado do controle de concorrência do RF29 (nenhuma linha deveria exceder).\\
+Q34 & É o relatório viii do RF26; pelo RF19 e pelo RE9 a cobertura só vale se vier de uma inscrição quitada de um autor em categoria de autor.\\
+Q35 & É o relatório ix do RF26; a aptidão combina o credenciamento (RF20), a frequência mínima calculada pela presença nas atividades (RF21) e os critérios da edição (RF22).\\
+Q36 & Pelo RF22 o certificado só cabe a quem é elegível e o RE16 diz quais estão válidos; a consulta audita as emissões válidas contra os dados que as justificam.\\
+Q37 & O RE16 permite revogar e reemitir sem perder o histórico, e o RF27 exige histórico preservado; a consulta mede as reemissões e o intervalo até elas.\\
+Q38 & O RF17 e o RE6 limitam o uso de cada benefício por edição e por período de vigência; a consulta confere os dois limites com os usos registrados.\\
+Q39 & O RF8 exige análise dos documentos, o RE12 registra o motivo da rejeição e o RF24 define a equipe da edição; a consulta avalia cada analista na edição em que atua.\\
+Q40 & O RF25 mantém a trilha de operações e o RF9 registra nela as transições de situação; muitas alterações numa inscrição indicam retrabalho ou problema de processo.\\
+Q41 & O RF25 audita os pagamentos e o RF13 admite tentativas e mudanças de situação; a consulta acha pagamentos reprocessados e compara as formas.\\
+Q42 & O RE2 reserva o preço por um prazo e o RE11 expira a inscrição não paga; a consulta mede a expiração por faixa e verifica a reinscrição na mesma edição.\\
+Q43 & O RE4 dá prazo à reserva de vaga e o RF11 controla a capacidade; a consulta mostra as reservas expiradas e se a vaga liberada foi reaproveitada.\\
+Q44 & O RF15 define percentual e prazo de reembolso por edição e o RE15 registra o valor devolvido; a consulta compara o devolvido com o que a política manda devolver.\\
+Q45 & O RF19 cobra taxa por trabalho além do limite da edição e o RF12 exige que essa taxa apareça como item; a consulta concilia excedentes e itens TAXA\_PUBLICACAO válidos.\\
+Q46 & O RF10 e o RE17 restringem atividades a categorias e o RF2 só permite atividades da própria edição ou de uma agregada; são regras entre linhas (RF28) que a consulta confere nos dados.\\
+Q47 & O RF4 exige preço coerente com a associação vigente na data e o RF7 diz que o COMBO pago gera um período de associação; a consulta procura os dois desvios.\\
+Q48 & O RE8 anonimiza a pessoa sem perder os dados financeiros e o RF30 limita os dados pessoais guardados; a consulta mostra pagamentos e itens preservados nos dois grupos.\\
+Q49 & O RF1 organiza as edições de um evento e o RF3 identifica a mesma pessoa em todas elas; a consulta mede a fidelização de uma edição para a seguinte.\\
+Q50 & O RE1 congela o valor cobrado e aponta para o preço de origem, o RF27 exige que ele continue reproduzível e o RF6 define o preço por faixa; a consulta confere o item contra a linha de preço.\\
+\end{longtable}
+}

@@ -1,0 +1,18 @@
+\begin{table}[htbp]
+\centering
+\caption{Speedup de cada plano em relação ao baseline: média e desvio padrão dos 20 speedups médios}\label{tab:resumo-desempenho}
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l r r r r r r@{}}
+\toprule
+Plano & Geral & Intermediárias & Avançadas & Faixa & $S<1$ & $S \geq 1{,}10$\\
+\midrule
+Plano 1 (álgebra) & 7,66 $\pm$ 10,46 & 3,24 $\pm$ 1,27 & 12,09 $\pm$ 13,63 & 1,35 a 33,60 & 0 & 20\\
+Plano 2 (índices) & 10,68 $\pm$ 21,50 & 1,04 $\pm$ 0,07 & 20,33 $\pm$ 27,74 & 0,96 a 65,92 & 5 & 9\\
+\bottomrule
+\end{tabular}
+}
+
+\smallskip
+\parbox{\linewidth}{\footnotesize Média $\pm$ desvio padrão amostral dos speedups médios $S$ de cada consulta; nas colunas $S<1$ e $S \geq 1{,}10$, número de consultas.}
+\end{table}

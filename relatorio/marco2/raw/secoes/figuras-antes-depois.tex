@@ -1,0 +1,61 @@
+% Figuras "antes e depois" do Marco 2. Os recortes são PDFs vetoriais em figuras/m2-<parte>-antes|depois.pdf,
+% gerados por figuras/gerar-recortes.py (retângulos em px a 100 dpi sobre a página A4 paisagem; 1 px = 0,72 pt).
+% Fontes: antes = MACRO1/VF2_MER_MACRO1.pdf (conceitual) e MACRO1/VF_LOGICO.pdf (lógico);
+%         depois = Conceptual model - BRMW - MACRO2.pdf e Logic model - BRMW - MACRO2.pdf.
+% Partes (região do diagrama):
+%   a1  conceitual  Faixa e Estabelece; Categoria e Oferece
+%   a2  conceitual  Programa e Atividade; Trabalho e Publica
+%   a3  conceitual  Compõe e Item Financeiro
+%   b1  conceitual  Faixa, Preço e Categoria
+%   b2  lógico      Preço, Inscrição e Item Financeiro (tabelas lado a lado)
+%   c1  conceitual  Assina/Autoria; Cobre, Sobretaxa e Origina
+%   c2  lógico      Autoria; Trabalho Científico
+%   d   lógico      Restringe, Certificado e Atividade
+% Para regenerar: python -I figuras/gerar-recortes.py [--c2 "<novo PDF conceitual>"] (usa PyMuPDF).
+% Os labels fig:m2-a ... fig:m2-e são usados em 01-melhorias-normalizacao.tex: b e e apontam para a figura 2,
+% c e d para a figura 3.
+
+% Uma linha com título curto e as partes (a) antes | (b) depois lado a lado. #1 parte, #2 largura relativa, #3 título.
+\newcommand{\parteAD}[3]{%
+  {\centering\scriptsize\textit{#3}\par}\vspace{1pt}%
+  \begin{minipage}[t]{0.49\linewidth}\centering\includegraphics[width=#2\linewidth]{figuras/m2-#1-antes}\end{minipage}\hfill
+  \begin{minipage}[t]{0.49\linewidth}\centering\includegraphics[width=#2\linewidth]{figuras/m2-#1-depois}\end{minipage}\par\vspace{5pt}}
+\newcommand{\cabecaAD}{%
+  \begin{minipage}[t]{0.49\linewidth}\centering\small\textbf{(a) Antes (Marco 1)}\end{minipage}\hfill
+  \begin{minipage}[t]{0.49\linewidth}\centering\small\textbf{(b) Depois (Marco 2)}\end{minipage}\par\vspace{3pt}}
+
+% ---------------------------------------------------------------- Figura 1
+\begin{figure}[t]
+\centering
+\cabecaAD
+\parteAD{a1}{0.98}{Faixa e Categoria, com Estabelece e Oferece}
+\parteAD{a2}{0.85}{Atividade e Trabalho, com Programa e Publica}
+\parteAD{a3}{0.6}{Item Financeiro, com Compõe}
+\caption{Entidades fracas no MER. Erro: Categoria, Faixa, Atividade, Trabalho e Item Financeiro eram amarelas com \texttt{cp\_id\_*}, sem identificador parcial explícito. Correção: identificador parcial \texttt{nr\_*} (círculo cheio) e ligação grossa até o relacionamento identificador (Oferece, Estabelece, Programa, Publica e Compõe). Regra que o diagrama não mostra: a identificação completa é a chave da dona mais o identificador parcial; Edição, Período, Benefício, Pagamento e Documento passam a fortes com dependência de existência.}
+\label{fig:m2-a}
+\end{figure}
+
+% ---------------------------------------------------------------- Figura 2
+\begin{figure}[t]
+\centering
+\cabecaAD
+\parteAD{b1}{0.92}{Preço no MER}
+{\centering\scriptsize\textit{Preço, Inscrição e Item Financeiro no modelo lógico}\par}\vspace{1pt}
+{\centering\small\textbf{(a) Antes (Marco 1)}\par}\vspace{1pt}
+{\centering\includegraphics[width=0.9\linewidth]{figuras/m2-b2-antes}\par}\vspace{4pt}
+{\centering\small\textbf{(b) Depois (Marco 2)}\par}\vspace{1pt}
+{\centering\includegraphics[width=0.9\linewidth]{figuras/m2-b2-depois}\par}
+\caption{Preço e inscrição. Erro: \texttt{cp\_id\_preco} com \texttt{ce\_categoria} e \texttt{ce\_faixa} soltos aceitava categoria e faixa de edições diferentes (E13-U1 e E13-I2); a inscrição apontava para o preço por chave substituta (\texttt{ce\_preco}) e guardava \texttt{dt\_validade\_preco}, derivada. Correção: chave composta com uma só \texttt{ce\_edicao}, compartilhada pelas FKs de Categoria e de Faixa; a FK composta da inscrição aponta para a chave do Preço; \texttt{dt\_validade\_preco} passou para uma visão; Item Financeiro tem PK (\texttt{ce\_inscricao}, \texttt{nr\_item}). Regra fora do diagrama: categoria e faixa de um preço são da mesma edição. Colunas compartilhadas por duas FKs aparecem uma vez (limite do brModelo), por isso as notas.}
+\label{fig:m2-b}\label{fig:m2-e}
+\end{figure}
+
+% ---------------------------------------------------------------- Figura 3
+\begin{figure}[t]
+\centering
+\cabecaAD
+\parteAD{c1}{0.95}{Assina vira Autoria; Cobre e Sobretaxa (MER)}
+\parteAD{c2}{0.85}{Autoria e Trabalho (lógico)}
+\parteAD{d}{0.95}{Restringe, Certificado e Atividade (lógico)}
+\caption{Cobertura, atividade e certificado. Erro: Cobre ligava o trabalho a qualquer inscrição (E13-U2 e E13-U4: trabalho que mudou de edição ou de autor mantinha cobertura alheia); no certificado, E13-U3 (a atividade mudou de edição e o certificado ficou na antiga) e E13-I1 (restrição nova deixou seleções fora das categorias permitidas). Correção: Assina vira a associativa Autoria; Cobre e Sobretaxa ligam a Autoria, e a FK da cobertura inclui pessoa e edição; Atividade é identificada por (\texttt{ce\_edicao}, \texttt{nr\_atividade}), usada por Certificado e Restringe. Regras fora do diagrama: a inscrição que cobre uma autoria é da mesma pessoa e edição; no máximo uma autoria coberta por trabalho; a categoria precisa permitir publicação; restrição nova vale só para seleções futuras; Inscrição em Atividade aceita atividade de edição agregada (RF2).}
+\label{fig:m2-c}\label{fig:m2-d}
+\end{figure}

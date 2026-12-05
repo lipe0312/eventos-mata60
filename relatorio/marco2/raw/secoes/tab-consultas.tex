@@ -1,0 +1,72 @@
+% Tabela das 50 consultas, gerada a partir de sql/06_consultas/README.md (branch marco2)
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}l c L{2.1cm} L{6.8cm} c L{1.3cm} r@{}}
+\caption{As 50 consultas: categoria, requisitos, pergunta, número de tabelas distintas, recursos e linhas devolvidas na base populada}\label{tab:consultas}\\
+\toprule
+Q & Cat. & Requisitos & Pergunta & Tab. & Recursos & Linhas\\
+\midrule
+\endfirsthead
+\toprule
+Q & Cat. & Requisitos & Pergunta & Tab. & Recursos & Linhas\\
+\midrule
+\endhead
+\midrule
+\multicolumn{7}{r@{}}{\emph{continua na próxima página}}\\
+\endfoot
+\bottomrule
+\multicolumn{7}{@{}L{14.8cm}@{}}{Cat.: I = intermediária, A = avançada. Recursos: J = JOIN, G = GROUP BY, W = WINDOW, C = COUNT, S = SUBCONSULTA.}\\
+\endlastfoot
+Q01 & I & RF26, RF1, RF5 & Quantos inscritos ativos há por evento, edição e categoria? & 4 & J G C & 80\\
+Q02 & I & RF26, RF16 & Quantos inscritos ativos há por instituição (vínculo vigente na data da inscrição) em cada edição? & 5 & J G C & 80\\
+Q03 & I & RF26, RF6 & Como as inscrições se acumulam dia a dia no período de vendas de cada edição, e em que faixa de preço? & 4 & J G C W & 360\\
+Q04 & I & RF26, RF9 & Quantas e que percentual das inscrições de cada edição estão em cada situação? & 3 & J G C W & 54\\
+Q05 & I & RF26, RF14 & Qual a receita confirmada por categoria e forma de pagamento em cada edição? & 5 & J G C & 152\\
+Q06 & I & RF26, RF17 & Quantas inscrições usaram cada benefício, por instituição, tipo e edição? & 5 & J G C & 40\\
+Q07 & I & RF26, RF20 & Quantos participantes foram credenciados por dia em cada edição? & 3 & J G C & 10\\
+Q08 & I & RF26, RF21 & Quantas presenças cada atividade teve em relação às seleções confirmadas? & 4 & J G C & 75\\
+Q09 & I & RF26, RE13 & Quantos participantes distintos há por UF e categoria em cada edição? & 5 & J G C & 156\\
+Q10 & I & RF26, RF8 & Quantos documentos aguardam análise por edição e categoria, e desde quando? & 5 & J G C & 8\\
+Q11 & I & RF6, RE1 & Quanto o preço muda de uma faixa para a seguinte, por categoria e modalidade? & 5 & J W & 960\\
+Q12 & I & RF7 & Qual a adesão a cada modalidade (avulsa, associado, COMBO nova, COMBO renovação) dentro de cada categoria? & 4 & J G C W & 172\\
+Q13 & I & RF4 & Os períodos de associação de cada pessoa são contínuos ou têm lacunas, por evento em que o período nasceu? & 4 & J G C W S & 9\\
+Q14 & I & RF10, RE17 & Quais atividades são restritas, a quantas categorias, e quantas seleções confirmadas têm? & 4 & J G C & 20\\
+Q15 & I & RF11 & Qual o ranking de ocupação das atividades com capacidade limitada em cada edição? & 4 & J G C W & 80\\
+Q16 & I & RF12 & Como o valor devido se compõe por tipo de item em cada edição? & 4 & J G C & 90\\
+Q17 & I & RF13, RF14 & Quantas tentativas, confirmações e recusas há por forma de pagamento e edição? & 4 & J G C & 50\\
+Q18 & I & RF14 & Quantos boletos e empenhos pendentes já venceram em cada edição, e qual o maior atraso? & 4 & J G C & 10\\
+Q19 & I & RF15, RE15 & Quantos estornos e quanto foi reembolsado por edição, comparado ao percentual da política? & 4 & J G C & 2\\
+Q20 & I & RF16, RE14 & Quantos inscritos ativos há por tipo de vínculo vigente e categoria em cada edição? & 5 & J G C & 156\\
+Q21 & I & RF18 & Quantos trabalhos há por edição e tipo, e quantos autores por trabalho em média e no máximo? & 4 & J G C S & 60\\
+Q22 & I & RF19, RE9 & Quantos trabalhos são cobertos por inscrições de cada categoria, por edição e tipo de trabalho? & 6 & J G C & 163\\
+Q23 & I & RF22, RE16 & Quantos certificados há por edição, tipo e situação (válido ou revogado)? & 3 & J G C & 42\\
+Q24 & I & RF23 & Quantas respostas e qual a taxa de aceite por versão de termo e edição? & 5 & J G C & 40\\
+Q25 & I & RF24 & Quem compõe a equipe de cada edição, por papel, e em quantas atuações cada membro aparece no total? & 4 & J C W & 60\\
+Q26 & I & RF25, RF9 & Quantas operações auditadas sobre inscrições ocorreram por edição, operação e mês? & 4 & J G C & 40\\
+Q27 & I & RF2, RE3 & Para cada par edição agregadora e edição agregada, quantas atividades a agregada oferece e quantas seleções ativas vieram de inscritos da agregadora? & 5 & J G C & 2\\
+Q28 & I & RF3, RF26 & Como se distribuem os participantes por país e faixa etária em cada evento? & 4 & J G C S & 48\\
+Q29 & I & RF1, RF26 & Quantos inscritos ativos teve cada edição de cada evento e qual a variação sobre a edição anterior? & 3 & J G C W & 20\\
+Q30 & I & RE5, RF27 & Quantas inscrições de cada edição e categoria atual tiveram itens substituídos por troca de categoria, e com que valor histórico? & 5 & J G C & 80\\
+\midrule
+Q31 & A & RF26, RF13, RE15 & Qual a receita bruta e líquida de cada edição, frente ao valor devido, e sua participação na receita líquida do evento? & 5 & S J G C W & 20\\
+Q32 & A & RF9, RF12, RF13 & Quantas inscrições têm situação incoerente com o saldo (quitada sem pagar, ou aguardando pagamento já pago), por edição e situação? & 5 & S J G C & 30\\
+Q33 & A & RF26, RF11, RF29 & Quem está inscrito em atividades com vagas limitadas, em que ordem de chegada, e alguém ficou além da capacidade? & 4 & S J C W & 2204\\
+Q34 & A & RF26, RF19, RE9 & Quais trabalhos ainda não têm inscrição elegível para publicação? & 6 & S J G C & 92\\
+Q35 & A & RF26, RF20, RF21, RF22 & Quantos participantes quitados estão aptos e não aptos a certificado em cada edição, e por qual motivo? & 4 & S J G C & 26\\
+Q36 & A & RF22, RE16 & Quantos certificados válidos de cada edição e tipo não têm lastro (presença, autoria, credenciamento ou papel na organização)? & 7 & S J G C & 34\\
+Q37 & A & RE16, RF27 & Quantos certificados foram revogados e reemitidos, e em quanto tempo, por edição e tipo? & 3 & S J G C W & 8\\
+Q38 & A & RF17, RE6 & Algum benefício passou do limite de uso por edição ou do limite do período de vigência? & 5 & S J G C & 40\\
+Q39 & A & RF8, RE12, RF24 & Como cada analista de documentos se sai (tempo médio, taxa de rejeição, motivo mais comum) e qual sua posição na edição? & 4 & S J G C W & 20\\
+Q40 & A & RF25, RF9 & Quais as cinco inscrições mais alteradas de cada edição segundo a auditoria? & 5 & S J G C W & 100\\
+Q41 & A & RF25, RF13 & Quais pagamentos foram alterados mais de uma vez, e como isso se distribui por forma de pagamento e edição? & 5 & S J G C W & 2\\
+Q42 & A & RE2, RE11 & Qual a taxa de expiração por faixa, e quantos expirados voltaram a se inscrever na mesma edição? & 4 & S J G C & 60\\
+Q43 & A & RE4, RF11 & Quantas reservas de vaga expiraram por atividade, e quantas vagas liberadas foram ocupadas por outra seleção depois? & 4 & S J G C & 39\\
+Q44 & A & RF15, RE15 & Os reembolsos respeitam o percentual e o prazo da política de reembolso da edição? & 4 & S J G C & 2\\
+Q45 & A & RF19, RF12 & Os trabalhos que excedem o limite por inscrição têm a taxa de publicação lançada como item? & 5 & S J G C & 20\\
+Q46 & A & RF10, RE17, RF2, RF28 & Há seleções em atividade de categoria não permitida, ou de edição que não é a da inscrição nem agregada a ela? & 6 & S J G C & 14\\
+Q47 & A & RF4, RF7 & Há inscrições como associado sem associação vigente, ou COMBO quitado sem período de associação gerado? & 5 & S J G C & 24\\
+Q48 & A & RF30, RE8 & Quanto histórico financeiro há por edição, separando as pessoas anonimizadas das demais, e alguma anonimizada guarda dado pessoal residual? & 6 & S J G C & 20\\
+Q49 & A & RF1, RF3 & Quantos participantes de cada edição tinham participado da edição anterior do mesmo evento? & 3 & S J G C W & 10\\
+Q50 & A & RE1, RF27, RF6 & Quantos itens de inscrição têm valor congelado diferente do preço da combinação, por edição e faixa? & 6 & S J G C & 60\\
+\end{longtable}
+}

@@ -1,0 +1,87 @@
+\section{Otimização por índices}
+\label{sec:indices}
+
+O Plano 2 executa as mesmas 20 consultas da Seção~\ref{sec:algebra}, sem nenhuma alteração no texto, com 14 índices criados no banco. O ganho, quando existe, vem só do caminho de acesso que o otimizador passa a escolher.
+
+\subsection{Critério de criação}
+
+Só criamos um índice quando o plano de execução do baseline mostrava onde ele ajudaria. Os casos encontrados foram três: varredura sequencial evitável (um filtro que descarta boa parte da tabela, ou uma tabela larga lida só para obter duas ou três colunas), junção sem índice na chave estrangeira composta e subplano correlacionado repetido por linha, com varredura inteira a cada execução. Não criamos índice preventivo. Depois de criado, cada índice foi conferido com \cod{EXPLAIN} da consulta original: os 14 aparecem no plano de pelo menos uma das 20, e todas as 20 usam pelo menos um deles.
+
+Usamos três recursos do PostgreSQL. O índice parcial (\cod{WHERE}) guarda só as linhas que a consulta filtra; ele só é usado quando o filtro da consulta implica o predicado do índice, por isso o predicado repete o filtro da consulta atendida. O \cod{INCLUDE} acrescenta colunas que não fazem parte da chave e permite a varredura só de índice (\emph{Index Only Scan}), que não visita a tabela. Essa varredura depende do mapa de visibilidade, atualizado pelo \cod{VACUUM}, e por isso o benchmark roda \cod{VACUUM ANALYZE} antes de medir. Por fim, a ordem das colunas da chave segue o prefixo usado pela busca ou pelo agrupamento.
+
+O conjunto é global. Um índice criado para uma consulta pode entrar no plano de outra; o \cod{ix_inscricao_edicao_chave}, por exemplo, aparece em seis consultas. A Tabela~\ref{tab:indices} lista os 14 índices, as consultas em cujo plano cada um aparece e o que muda no plano em relação ao baseline. A \cod{tbl_inscricao} tem 338 páginas para 9.000 linhas, porque guarda muitas colunas, e as consultas de agregação leem dela de duas a cinco colunas; daí os índices estreitos sobre ela.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}L{3.3cm} L{4.4cm} L{1.5cm} L{5.1cm}@{}}
+\caption{Os 14 índices do Plano 2}\label{tab:indices}\\
+\toprule
+Índice & Tabela e colunas & Consultas & O que muda no plano\\
+\midrule
+\endfirsthead
+\toprule
+Índice & Tabela e colunas & Consultas & O que muda no plano\\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r@{}}{\emph{continua na próxima página}}\\
+\endfoot
+\bottomrule
+\endlastfoot
+\multicolumn{4}{@{}l}{\emph{Acesso seletivo: subconsultas correlacionadas e filtros que descartam a maior parte da tabela}}\\*
+\cod{ix_inscricao_pessoa_edicao} & \cod{tbl_inscricao} (\cod{ce_pessoa}, \cod{ce_edicao}, \cod{dt_inscricao}) & Q42 & O \cod{EXISTS} roda para cada uma das 660 inscrições expiradas e percorria a chave única \cod{uq_inscricao_pessoa_edicao} inteira a cada execução (\emph{skip scan}, cerca de 60 mil páginas no total). Vira \emph{Index Only Scan} de uma ou duas entradas, com a condição de data na própria chave.\\
+\cod{ix_inscricao_atividade_vaga} & \cod{tbl_inscricao_atividade} (\cod{ce_edicao_atividade}, \cod{nr_atividade}, \cod{dt_inclusao}) \cod{WHERE} situação em RESERVADA ou CONFIRMADA & Q43 & O \cod{EXISTS} roda para cada uma das 262 seleções expiradas e varria as 4.509 seleções a cada execução. Vira \emph{Index Only Scan} no índice parcial.\\
+\cod{ix_inscricao_beneficio} & \cod{tbl_inscricao} (\cod{ce_beneficio}, \cod{dt_uso_beneficio}) \cod{WHERE dt_uso_beneficio IS NOT NULL} & Q38 & O índice cobre só as 264 das 9.000 inscrições que usaram benefício. A varredura principal vira \emph{Index Scan}, e as duas subconsultas, executadas 40 vezes cada com varredura sequencial da inscrição, viram \emph{Index Only Scan}.\\
+\cod{ix_pagamento_estornado} & \cod{tbl_pagamento} (\cod{ce_inscricao}, \cod{cp_id_pagamento}) \cod{WHERE} situação ESTORNADO & Q44 & O \cod{MAX} correlacionado levava a laço aninhado com varredura sequencial da inscrição para cada um dos 117 estornos (cerca de 500 mil linhas descartadas). A seleção vira \emph{Bitmap Index Scan}, o subplano do \cod{MAX} lê o índice e a inscrição passa a ser lida pela chave.\\
+\cod{ix_auditoria_tabela_operacao} & \cod{tbl_auditoria} (\cod{nm_tabela}, \cod{tp_operacao}, \cod{cd_registro}) \cod{INCLUDE} (\cod{dt_operacao}) & Q26, Q40 & Varredura sequencial das 68.104 linhas com filtro vira \emph{Index Only Scan} de 28.553 entradas (Q40) ou 37.553 (Q26). Na Q26 o custo está na ordenação do \cod{COUNT(DISTINCT)}; a justificativa do índice é a Q40.\\
+\cod{ix_item_financeiro_valido} & \cod{tbl_item_financeiro} (\cod{ce_inscricao}) \cod{INCLUDE} (\cod{tp_item}, \cod{vl_item}) \cod{WHERE} situação VALIDO & Q32 & As subconsultas escalares de valor devido rodam 7.451 + 342 + 342 vezes. Usavam a chave primária do item e iam à tabela; viram \emph{Index Only Scan}.\\
+\cod{ix_pagamento_confirmado} & \cod{tbl_pagamento} (\cod{ce_inscricao}) \cod{INCLUDE} (\cod{vl_pagamento}, \cod{tp_pagamento}) \cod{WHERE} situação CONFIRMADO & Q05, Q32, Q48 & Na Q32, as subconsultas de valor pago (7.451 + 342 execuções) passam de \emph{Index Scan} a \emph{Index Only Scan}. Na Q05, varredura sequencial de 205 páginas (8.723 pagamentos) vira \emph{Index Only Scan} de 41 páginas (7.344 confirmados). Na Q48, a tabela derivada de confirmados passa a ler o índice.\\
+\cod{ix_item_financeiro_substituido} & \cod{tbl_item_financeiro} (\cod{ce_inscricao}) \cod{WHERE} situação SUBSTITUIDO & Q30 & A junção externa varria os 12.268 itens sem achar nenhum substituído (a carga não tem troca de categoria). Vira \emph{Index Scan} num índice vazio.\\
+\cod{ix_inscricao_atividade_confirmada} & \cod{tbl_inscricao_atividade} (\cod{ce_inscricao}) \cod{INCLUDE} (\cod{dt_presenca}) \cod{WHERE} situação CONFIRMADA & Q35 & Varredura sequencial das 4.509 seleções vira \emph{Index Only Scan} só das 3.607 confirmadas.\\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Agregação sobre tabelas inteiras}}\\*
+\cod{ix_inscricao_ativa_edicao} & \cod{tbl_inscricao} (\cod{ce_edicao}, \cod{nr_categoria}, \cod{ce_pessoa}) \cod{INCLUDE} (\cod{cp_id_inscricao}, \cod{dt_inscricao}) \cod{WHERE} situação fora de CANCELADA e EXPIRADA & Q02, Q09, Q20, Q28, Q32 & Varredura sequencial de 338 páginas com filtro vira \emph{Index Only Scan} de 60 páginas (8.110 inscrições ativas). A chave segue a ordem do \cod{GROUP BY}, e as linhas chegam agrupadas por edição.\\
+\cod{ix_inscricao_edicao_chave} & \cod{tbl_inscricao} (\cod{cp_id_inscricao}) \cod{INCLUDE} (\cod{ce_edicao}, \cod{nr_categoria}) & Q16, Q17, Q24, Q26, Q31, Q44 & No lado da inscrição da junção por \emph{hash}, a varredura sequencial de 338 páginas vira \emph{Index Only Scan} de 47 páginas.\\
+\cod{ix_inscricao_preco} & \cod{tbl_inscricao} (\cod{ce_edicao}, \cod{nr_categoria}, \cod{nr_faixa}, \cod{tp_associacao}) \cod{INCLUDE} (\cod{cp_id_inscricao}) & Q05, Q30, Q50 & A FK composta de quatro colunas para o preço não tinha índice (o PostgreSQL não cria índice para FK). A junção por \emph{hash} sobre a varredura sequencial da inscrição vira percurso dos 960 preços com \emph{Index Only Scan} das inscrições de cada um.\\
+\cod{ix_item_financeiro_inscricao} & \cod{tbl_item_financeiro} (\cod{ce_inscricao}) \cod{INCLUDE} (\cod{vl_item}) \cod{WHERE} tipo INSCRICAO e situação VALIDO & Q50 & Varredura sequencial dos 12.268 itens, descartando 4.158, vira \emph{Index Only Scan} das 8.110 linhas que interessam (34 páginas).\\
+\cod{ix_pagamento_receita} & \cod{tbl_pagamento} (\cod{ce_inscricao}) \cod{INCLUDE} (\cod{vl_pagamento}, \cod{vl_reembolso}) \cod{WHERE} situação CONFIRMADO ou ESTORNADO & Q31 & Varredura sequencial com filtro vira \emph{Index Only Scan} de 39 páginas (7.461 dos 8.723 pagamentos).\\
+\end{longtable}
+}
+
+Nas dez consultas que agregam tabelas inteiras (Q02, Q05, Q09, Q16, Q17, Q20, Q24, Q28, Q31 e Q50), o índice só pode trocar a varredura sequencial de uma tabela larga por um índice estreito, ou entregar as linhas na ordem da edição. Ele não remove a ordenação nem a agregação, que é onde essas consultas gastam o tempo. Já se esperava ganho pequeno nelas, e a Seção~\ref{sec:desempenho} confirma.
+
+\subsection{Candidatos descartados}
+
+Para essas dez consultas testamos mais índices de cobertura do que os que ficaram. Os cinco da Tabela~\ref{tab:descartados} foram criados, o banco foi analisado e o otimizador continuou escolhendo a varredura sequencial. Como cada uma dessas consultas já usa outro índice do conjunto, eles ficaram fora do Plano 2.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}L{1.2cm} L{5.3cm} L{1.7cm} r L{1.9cm} L{2.1cm}@{}}
+\caption{Índices candidatos que o otimizador não escolheu}\label{tab:descartados}\\
+\toprule
+Consulta & Candidato & Tabela & Lida & Seq Scan escolhido (custo; tempo do nó) & Index Only Scan forçado (custo; tempo do nó)\\
+\midrule
+\endfirsthead
+\toprule
+Consulta & Candidato & Tabela & Lida & Seq Scan escolhido (custo; tempo do nó) & Index Only Scan forçado (custo; tempo do nó)\\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Q02, Q20 & \cod{tbl_vinculo_institucional} (\cod{ce_pessoa}, \cod{dt_inicio_vinculo}, \cod{dt_fim_vinculo}) \cod{INCLUDE} (\cod{ce_instituicao}, \cod{tp_vinculo}) & 50 páginas, 6.600 linhas & 100\% & 116,00; 0,36 ms & 315,28; 0,60 ms\\
+Q09, Q28 & \cod{tbl_pessoa} (\cod{cp_id_pessoa}) \cod{INCLUDE} (\cod{uf_pessoa}, \cod{pais_pessoa}, \cod{dt_nascimento}) & 144 páginas, 6.000 linhas & 100\% & 204,00; 0,30 ms & 218,28; 0,27 ms\\
+Q17 & \cod{tbl_pagamento} (\cod{ce_inscricao}) \cod{INCLUDE} (\cod{tp_pagamento}, \cod{status_pagamento}) & 205 páginas, 8.723 linhas & 100\% & 292,23; 0,22 ms & 347,13; 0,37 ms\\
+Q24 & \cod{tbl_resposta_termo} (\cod{ce_inscricao}) \cod{INCLUDE} (\cod{ce_termo}, \cod{ind_aceite}) & 133 páginas, 18.000 linhas & 100\% & 313,00; 0,39 ms & 634,29; 0,74 ms\\
+Q16 & \cod{tbl_item_financeiro} (\cod{ce_inscricao}, \cod{tp_item}) \cod{INCLUDE} (\cod{vl_item}) \cod{WHERE} situação VALIDO & 130 páginas, 12.268 linhas & 91\% & 283,35; 0,51 ms & 395,15; 0,43 ms\\
+\end{longtable}
+}
+
+Em todos os casos a consulta lê de 91\% a 100\% das linhas de uma tabela que já é pequena e estreita. A varredura sequencial lê as páginas em ordem; a varredura de índice percorre as folhas da árvore e consulta o mapa de visibilidade. O custo estimado do caminho por índice saiu maior nos cinco casos. O tempo medido do nó difere menos de 0,4 ms, às vezes a favor de um caminho, às vezes do outro, em consultas que levam de 8 a 16 ms.
+
+Os números da coluna do caminho forçado vieram de um teste à parte, só para diagnóstico: numa transação desfeita com \cod{ROLLBACK}, com \cod{SET LOCAL enable_seqscan = off}, para obter o custo e o tempo do caminho por índice. Esse ajuste não entra no benchmark. O Plano 2 mede sempre a consulta original com as configurações padrão.
+
+Uma variante de \cod{ix_inscricao_ativa_edicao} com a chave começando por \cod{ce_pessoa}, com o mesmo predicado, também era usada nas Q02, Q09, Q20 e Q28, mas deixou a Q02 mais lenta: de 10,0 ms para 12,8 ms (speedup 0,79). Com essa chave, as inscrições chegam ordenadas por pessoa, e a ordenação seguinte, por sigla do evento e ano, recebe as linhas embaralhadas. Com a chave começando por (\cod{ce_edicao}, \cod{nr_categoria}), as linhas chegam agrupadas por edição; numa medição de teste, as quatro consultas ganharam de 7\% a 8\%. Ficou essa versão.
+
+\subsection{Índices e o padrão SQL}
+
+O \cod{CREATE INDEX} não faz parte do padrão ISO/IEC 9075, que não trata de índices. Como o plano de indexação exige criá-los, o comando fica isolado em \cod{sql/07_otimizacao/indices/01_criar_indices.sql}, e as consultas continuam as mesmas do baseline. O \cod{02_remover_indices.sql} apaga os 14 índices; o script do benchmark o chama ao terminar a fase do Plano 2, e o banco volta ao estado do baseline.

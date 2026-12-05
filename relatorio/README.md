@@ -1,20 +1,22 @@
 # Relatório
 
-Relatório do Marco 1 no [modelo de Capítulo de Livro da SBC](https://www.sbc.org.br/wp-content/uploads/2024/07/modeloparapublicaodecaptulosdelivros.zip) (Regra 4).
+Relatórios no [modelo de Capítulo de Livro da SBC](https://www.sbc.org.br/wp-content/uploads/2024/07/modeloparapublicaodecaptulosdelivros.zip) (Regra 4).
 
 | Caminho | Conteúdo |
 |---------|----------|
 | `marco1/final/relatorio-marco1.pdf` | Versão atual do relatório, com o link deste repositório |
 | `marco1/raw/` | Fonte LaTeX que gera o PDF: `main.tex`, `preambulo.tex`, a classe `SBCbookchapter.cls`, as seções em `secoes/` e as figuras em `figuras/` |
+| `marco2/final/relatorio-marco2.pdf` | Relatório do Marco 2: readequação e normalização, novo banco, 50 consultas, otimização por álgebra relacional e por indexação, e análise de desempenho |
+| `marco2/raw/` | Fonte LaTeX do Marco 2, no mesmo formato: `main.tex`, `preambulo.tex`, a classe, as seções em `secoes/` e as figuras em `figuras/` (recortes antes e depois dos modelos e gráfico de speedup) |
 
 ## Compilar
 
-Pelo Overleaf: compacte a pasta `marco1/raw/` em `.zip`, use *New Project > Upload Project* e compile com pdfLaTeX. O resultado é igual ao PDF de `final/`.
+Pelo Overleaf: compacte a pasta `marco1/raw/` (ou `marco2/raw/`) em `.zip`, use *New Project > Upload Project* e compile com pdfLaTeX. O resultado é igual ao PDF de `final/`.
 
 Na máquina, com TeX Live ou MiKTeX:
 
 ```bash
-cd relatorio/marco1/raw
+cd relatorio/marco1/raw   # ou relatorio/marco2/raw
 latexmk -pdf main.tex
 ```
 

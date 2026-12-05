@@ -1,0 +1,189 @@
+\section{Otimização por álgebra relacional}
+\label{sec:algebra}
+
+
+\subsection{Seleção das 20 consultas}
+\label{sec:selecao}
+
+O enunciado aceita três critérios para escolher as consultas: requisito nuclear, mais requisitos atendidos e maior custo no \cod{EXPLAIN ANALYZE}. Consideramos nucleares os módulos de inscrição, financeiro e certificação. Para medir o custo, cada uma das 50 consultas foi executada cinco vezes numa triagem com a função de medição do benchmark (\cod{benchmark.fn_medir}). Depois, as 20 escolhidas foram detalhadas com \cod{EXPLAIN (ANALYZE, BUFFERS)}, com o banco carregado por \cod{sql/main.sql} e após \cod{VACUUM ANALYZE}.
+
+A proposta do planejamento tinha Q01, Q02, Q03, Q04, Q05, Q16, Q20, Q24, Q26 e Q30 entre as intermediárias e Q31, Q32, Q33, Q34, Q35, Q40, Q41, Q44, Q46 e Q50 entre as avançadas. A triagem mostrou que sete delas eram baratas demais: sobrava pouco para otimizar, e o speedup ficaria sensível ao ruído da medição. Elas foram trocadas por consultas mais caras que também atendem requisitos do núcleo: Q01 por Q09, Q03 por Q17, Q04 por Q28, Q33 por Q42, Q34 por Q43, Q46 por Q38 e Q41 por Q48. A Q05 (receita confirmada) e a Q35 (aptidão a certificado, com quatro requisitos) ficaram mesmo sendo baratas, por serem do núcleo financeiro e de certificação.
+
+A Tabela~\ref{tab:selecao} descreve a complexidade das 20. As junções contam as condições de junção do baseline; as agregações contam os blocos com \cod{GROUP BY} (GB) e os \cod{COUNT(DISTINCT)} (CD); as subconsultas separam as derivadas no \cod{FROM} das correlacionadas; e as linhas lidas somam as varreduras de tabela e de índice, incluindo todas as repetições dos subplanos.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}l c L{1.9cm} L{4.4cm} c c L{1.0cm} L{1.7cm} c r@{}}
+\caption{As 20 consultas escolhidas: critério e complexidade do baseline}\label{tab:selecao}\\
+\toprule
+Q & Cat. & Requisitos & Critério da escolha & Tab. & Jun. & Agr. & Subc. & Jan. & Linhas\\
+\midrule
+\endfirsthead
+\toprule
+Q & Cat. & Requisitos & Critério da escolha & Tab. & Jun. & Agr. & Subc. & Jan. & Linhas\\
+\midrule
+\endhead
+\midrule
+\multicolumn{10}{r@{}}{\emph{continua na próxima página}}\\
+\endfoot
+\bottomrule
+\multicolumn{10}{@{}L{14.8cm}@{}}{GB = bloco com \cod{GROUP BY}; CD = \cod{COUNT(DISTINCT)}; der. = subconsulta derivada; corr. = subconsulta correlacionada. Linhas: lidas pelas varreduras no \cod{EXPLAIN (ANALYZE, BUFFERS)} do baseline. (*) Na Q42 o subplano usa a chave única \cod{uq_inscricao_pessoa_edicao} com \emph{skip scan}: percorre o índice inteiro em cada uma das 660 execuções, mas devolve 0 ou 1 linha, por isso a contagem é baixa e o custo aparece nas cerca de 60 mil páginas acessadas.}\\
+\endlastfoot
+Q02 & I & RF26, RF16 & nuclear (RF26) e custo: junção por intervalo de datas entre vínculo (6.600) e inscrição (9.000) & 5 & 4 & 1 GB, 1 CD & 0 & 0 & 15.670\\
+Q05 & I & RF26, RF14 & nuclear financeiro: receita confirmada por categoria e forma de pagamento & 5 & 4 & 1 GB & 0 & 0 & 17.833\\
+Q09 & I & RF26, RE13 & nuclear (RF26) e custo: ordena 8.110 linhas por texto para o \cod{COUNT(DISTINCT)} & 5 & 4 & 1 GB, 1 CD & 0 & 0 & 15.110\\
+Q16 & I & RF12 & nuclear financeiro e custo: item financeiro (12.268), ordena 11.124 linhas & 4 & 3 & 1 GB, 1 CD & 0 & 0 & 21.298\\
+Q17 & I & RF13, RF14 & nuclear financeiro, 2 requisitos, custo: ordena 8.723 pagamentos & 4 & 3 & 1 GB, 2 CD & 0 & 0 & 17.753\\
+Q20 & I & RF16, RE14 & custo: mesma junção por intervalo da Q02, com a categoria pela chave composta & 5 & 4 & 1 GB, 1 CD & 0 & 0 & 15.710\\
+Q24 & I & RF23 & custo: resposta ao termo (18.000), a maior tabela depois da auditoria & 5 & 4 & 1 GB & 0 & 0 & 27.034\\
+Q26 & I & RF25, RF9 & maior custo entre as intermediárias: auditoria (68.104) e ordenação de 37.553 linhas & 4 & 3 & 1 GB, 1 CD & 0 & 0 & 77.134\\
+Q28 & I & RF3, RF26 & nuclear (RF26) e custo: cálculo de idade por linha e \cod{COUNT(DISTINCT)} & 4 & 3 & 1 GB, 1 CD & 1 der. & 0 & 15.030\\
+Q30 & I & RE5, RF27 & nuclear financeiro (RF27, troca de categoria), duas junções externas & 5 & 4 & 1 GB, 2 CD & 0 & 0 & 21.378\\
+\midrule
+Q31 & A & RF26, RF13, RE15 & nuclear (RF26), 3 requisitos, duas tabelas grandes pré-agregadas & 5 & 4 & 3 GB & 2 der. & 1 & 30.021\\
+Q32 & A & RF9, RF12, RF13 & nuclear, 3 requisitos, custo estimado de 327 mil: 5 subplanos por inscrição & 5 & 2 & 1 GB & 1 der., 2 corr. & 0 & 27.819\\
+Q35 & A & RF26, RF20, RF21, RF22 & nuclear de certificação e 4 requisitos & 4 & 3 & 2 GB & 1 der. & 0 & 13.539\\
+Q38 & A & RF17, RE6 & custo: duas subconsultas correlacionadas iguais & 5 & 4 & 1 GB & 2 corr. & 0 & 729.126\\
+Q40 & A & RF25, RF9 & custo: auditoria (68.104) agregada e ranqueada por janela & 5 & 4 & 1 GB & 2 der. & 1 & 77.214\\
+Q42 & A & RE2, RE11 & maior custo estimado das 50 (4,1 milhões): \cod{EXISTS} correlacionado por inscrição expirada & 4 & 3 & 1 GB & 1 corr. & 0 & 9.750*\\
+Q43 & A & RE4, RF11 & custo: \cod{EXISTS} correlacionado que varre as seleções 262 vezes & 4 & 3 & 1 GB & 1 corr. & 0 & 566.827\\
+Q44 & A & RF15, RE15 & nuclear financeiro e custo: \cod{MAX} correlacionado leva a laço aninhado & 4 & 3 & 1 GB & 1 der., 1 corr. & 0 & 643.535\\
+Q48 & A & RF30, RE8 & custo: 6 tabelas, dois \cod{COUNT(DISTINCT)}, ordena 9.000 linhas por texto & 6 & 5 & 3 GB, 2 CD & 2 der. & 0 & 36.021\\
+Q50 & A & RE1, RF27, RF6 & 3 requisitos; junção pela FK composta de 4 colunas inscrição $\rightarrow$ preço & 6 & 5 & 2 GB & 1 der. & 0 & 22.318\\
+\end{longtable}
+}
+
+Os planos do baseline mostram dois padrões de custo. O primeiro é a subconsulta correlacionada executada por linha (Q32, Q38, Q42, Q43 e Q44). O PostgreSQL não transforma em junção um \cod{EXISTS} dentro de \cod{CASE}, nem uma subconsulta escalar no \cod{SELECT}, e executa um subplano para cada linha externa, cada um com varredura sequencial ou de índice inteiro. O segundo é a ordenação de milhares de linhas por texto (Q02, Q09, Q16, Q17, Q20, Q26, Q28, Q30, Q35 e Q48). Um \cod{GROUP BY} com \cod{COUNT(DISTINCT)} ou com chaves textuais, como a sigla do evento e o nome da categoria, leva a uma ordenação seguida de agregação sobre todas as linhas da junção, e a comparação de texto na collation \cod{en_US.UTF-8} domina o tempo.
+
+\subsection{Técnicas}
+
+Cada reescrita fica em \cod{sql/07_otimizacao/algebra/Qnn.sql}, com as técnicas e uma explicação no cabeçalho. Usamos cinco técnicas, todas baseadas em equivalências da álgebra relacional \cite{elmasri2018}. Na notação abaixo, $R$ e $S$ são relações, $\sigma$ é seleção, $\pi$ é projeção, $\bowtie$ é junção, $\semij$ é semijunção, $\ljoin$ é junção externa à esquerda e $\gamma_{G;F}$ agrupa por $G$ e calcula as funções de agregação $F$.
+
+\begin{enumerate}
+\item \emph{Seleção antecipada}: filtrar uma relação antes de juntá-la. $\sigma_c(R \bowtie S) \equiv \sigma_c(R) \bowtie S$, se $c$ só usa atributos de $R$.
+\item \emph{Projeção antecipada}: levar adiante só as colunas usadas depois. $\pi_L(R \bowtie_\theta S) \equiv \pi_L\big(\pi_{L_R}(R) \bowtie_\theta \pi_{L_S}(S)\big)$, em que $L_R$ e $L_S$ têm os atributos de $L$ e de $\theta$ de cada lado.
+\item \emph{Reordenação de junções}: pela comutatividade e pela associatividade, $R \bowtie S \equiv S \bowtie R$ e $(R \bowtie S) \bowtie T \equiv R \bowtie (S \bowtie T)$. Nas reescritas, as tabelas grandes entram primeiro e as descritivas (evento, edição, categoria) por último.
+\item \emph{Agregação antecipada}: agrupar pelas chaves inteiras antes de juntar as tabelas descritivas. $\gamma_{G;F}(R \bowtie_{R.k=S.k} S) \equiv \pi_{G,F}\big(\gamma_{G_R \cup \{k\};F}(R) \bowtie_{k} S\big)$, quando $k$ é chave de $S$, $F$ só usa atributos de $R$ e cada grupo de $G$ corresponde a um único valor de $k$. $G_R$ são os atributos de $G$ que vêm de $R$.
+\item \emph{Subconsulta correlacionada por junção ou semijunção}: um \cod{EXISTS} correlacionado vira semijunção, $\sigma_{\exists \sigma_\theta(S)}(R) \equiv R \semij_\theta S$. Uma contagem escalar correlacionada pela chave $k$ vira junção externa com a contagem feita uma vez por chave, $R \ljoin_k \gamma_{k;\,\mathrm{COUNT}(*)}(S)$, com \cod{COALESCE(..., 0)} para as chaves sem par.
+\end{enumerate}
+
+A Tabela~\ref{tab:tecnicas} mostra onde cada técnica foi usada. A reordenação de junções aparece nas 20. A Q35 usa duas técnicas, e as outras 19 usam três ou quatro.
+
+\begin{table}[htb]
+\centering
+\caption{Técnicas aplicadas em cada reescrita do Plano 1}\label{tab:tecnicas}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l ccccc c @{\hspace{2.5em}} l ccccc c@{}}
+\toprule
+Q & SA & PA & RJ & AA & SC & Total & Q & SA & PA & RJ & AA & SC & Total\\
+\midrule
+Q02 & x & x & x & x &   & 4 & Q31 & x & x & x & x &   & 4\\
+Q05 & x & x & x & x &   & 4 & Q32 & x &   & x & x & x & 4\\
+Q09 & x & x & x & x &   & 4 & Q35 &   &   & x & x &   & 2\\
+Q16 & x & x & x & x &   & 4 & Q38 & x &   & x & x & x & 4\\
+Q17 &   & x & x & x &   & 3 & Q40 & x & x & x &   &   & 3\\
+Q20 & x & x & x & x &   & 4 & Q42 & x &   & x & x & x & 4\\
+Q24 &   & x & x & x &   & 3 & Q43 & x &   & x & x & x & 4\\
+Q26 & x & x & x & x &   & 4 & Q44 & x &   & x &   & x & 3\\
+Q28 & x & x & x & x &   & 4 & Q48 &   & x & x & x &   & 3\\
+Q30 & x &   & x & x &   & 3 & Q50 & x & x & x & x &   & 4\\
+\midrule
+Total & 8 & 9 & 10 & 10 & 0 & & Total & 8 & 4 & 10 & 8 & 5 & \\
+\bottomrule
+\multicolumn{14}{@{}p{12.8cm}@{}}{SA = seleção antecipada; PA = projeção antecipada; RJ = reordenação de junções; AA = agregação antecipada; SC = subconsulta correlacionada por junção ou semijunção.}\\
+\end{tabular}
+\end{table}
+
+\subsection{Exemplo: Q42}
+
+A Q42 (RE2 e RE11) mede, por faixa de preço, quantas inscrições expiraram e quantas pessoas com inscrição expirada voltaram a se inscrever na mesma edição. Na consulta original, a reinscrição é um \cod{EXISTS} correlacionado dentro de um \cod{CASE}:
+
+\begin{lstlisting}
+SELECT ev.sg_evento,
+       ed.ano_edicao,
+       f.nr_faixa,
+       f.nm_faixa,
+       COUNT(*) AS nr_inscricoes,
+       SUM(CASE WHEN i.status_inscricao = 'EXPIRADA' THEN 1 ELSE 0 END) AS nr_expiradas,
+       CAST(100.0 * SUM(CASE WHEN i.status_inscricao = 'EXPIRADA' THEN 1 ELSE 0 END) / COUNT(*) AS numeric(5,2)) AS pc_expiracao,
+       SUM(CASE WHEN i.status_inscricao = 'EXPIRADA'
+                 AND EXISTS (SELECT 1
+                             FROM tbl_inscricao i2
+                             WHERE i2.ce_pessoa = i.ce_pessoa
+                               AND i2.ce_edicao = i.ce_edicao
+                               AND i2.dt_inscricao > i.dt_inscricao)
+                THEN 1 ELSE 0 END) AS nr_reinscritas
+FROM tbl_inscricao i
+JOIN tbl_faixa_inscricao f ON f.ce_edicao = i.ce_edicao
+                          AND f.nr_faixa = i.nr_faixa
+JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = f.ce_edicao
+JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento
+GROUP BY ev.sg_evento, ed.ano_edicao, f.nr_faixa, f.nm_faixa
+ORDER BY ev.sg_evento, ed.ano_edicao, f.nr_faixa;
+\end{lstlisting}
+
+Sejam $I$ a inscrição, $F$ a faixa, $D$ a edição e $E$ o evento, e $x$ o indicador de inscrição expirada. Em álgebra, a original é uma agregação sobre a junção das quatro tabelas, com o teste de existência avaliado por linha:
+\[
+\gamma_{\mathit{sg},\,\mathit{ano},\,\mathit{faixa};\;\mathrm{COUNT}(*),\;\mathrm{SUM}(x),\;\mathrm{SUM}(x \,\wedge\, \exists\,\sigma_\theta(I_2))}\big(((I \bowtie F) \bowtie D) \bowtie E\big)
+\]
+\[
+\theta:\; I_2.\mathit{pessoa} = I.\mathit{pessoa} \;\wedge\; I_2.\mathit{edicao} = I.\mathit{edicao} \;\wedge\; I_2.\mathit{dt} > I.\mathit{dt}
+\]
+No plano do baseline, esse teste é um subplano executado para cada uma das 660 inscrições expiradas. A reescrita aplica quatro técnicas. O \cod{EXISTS} sai do \cod{CASE} e vai para o \cod{WHERE} de uma tabela derivada que só tem as expiradas (seleção antecipada), onde o PostgreSQL consegue tratá-lo como semijunção por hash. As contagens são feitas por edição e faixa, pelas chaves inteiras, antes de juntar faixa, edição e evento (agregação antecipada e reordenação das junções):
+\[
+N = \gamma_{\mathit{edicao},\,\mathit{faixa};\;\mathrm{COUNT}(*),\;\mathrm{SUM}(x)}(I)
+\]
+\[
+R = \gamma_{\mathit{edicao},\,\mathit{faixa};\;\mathrm{COUNT}(*)}\big(\sigma_{\mathit{status}=\mbox{'EXPIRADA'}}(I) \semij_\theta I_2\big)
+\]
+\[
+\pi_L\big(((N \ljoin R) \bowtie F) \bowtie D \bowtie E\big)
+\]
+
+\begin{lstlisting}
+-- Q42 · Avançada · Plano 1 (álgebra relacional)
+-- Original: sql/06_consultas/avancadas/Q42.sql
+-- Técnicas: subconsulta correlacionada por semijunção; seleção antecipada; agregação antecipada; reordenação de junções
+SELECT ev.sg_evento,
+       ed.ano_edicao,
+       f.nr_faixa,
+       f.nm_faixa,
+       n.nr_inscricoes,
+       n.nr_expiradas,
+       CAST(100.0 * n.nr_expiradas / n.nr_inscricoes AS numeric(5,2)) AS pc_expiracao,
+       COALESCE(r.nr_reinscritas, 0) AS nr_reinscritas
+FROM (SELECT ce_edicao,
+             nr_faixa,
+             COUNT(*) AS nr_inscricoes,
+             SUM(CASE WHEN status_inscricao = 'EXPIRADA' THEN 1 ELSE 0 END) AS nr_expiradas
+      FROM tbl_inscricao
+      GROUP BY ce_edicao, nr_faixa) n
+LEFT JOIN (SELECT e.ce_edicao,
+                  e.nr_faixa,
+                  COUNT(*) AS nr_reinscritas
+           FROM tbl_inscricao e
+           WHERE e.status_inscricao = 'EXPIRADA'
+             AND EXISTS (SELECT 1
+                         FROM tbl_inscricao i2
+                         WHERE i2.ce_pessoa = e.ce_pessoa
+                           AND i2.ce_edicao = e.ce_edicao
+                           AND i2.dt_inscricao > e.dt_inscricao)
+           GROUP BY e.ce_edicao, e.nr_faixa) r ON r.ce_edicao = n.ce_edicao
+                                              AND r.nr_faixa = n.nr_faixa
+JOIN tbl_faixa_inscricao f ON f.ce_edicao = n.ce_edicao
+                          AND f.nr_faixa = n.nr_faixa
+JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = f.ce_edicao
+JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento
+ORDER BY ev.sg_evento, ed.ano_edicao, f.nr_faixa;
+\end{lstlisting}
+
+A junção externa $N \ljoin R$ mantém as faixas sem nenhuma reinscrição, que voltam com zero pelo \cod{COALESCE}. Sem ela, essas faixas sumiriam do resultado e a reescrita deixaria de ser equivalente.
+
+\subsection{Equivalência}
+
+Uma reescrita só vale se devolver exatamente o que a original devolve. O script \cod{sql/07_otimizacao/algebra/99_equivalencia.sql} confere isso para as 20. Para cada consulta, ele monta a original e a reescrita como expressões de tabela e calcula $\mathit{original} \setminus \mathit{reescrita}$ e $\mathit{reescrita} \setminus \mathit{original}$ com \cod{EXCEPT ALL}. O \cod{EXCEPT ALL} compara multiconjuntos: considera duplicatas e trata \cod{NULL} como igual a \cod{NULL}, então uma linha repetida ou faltando também aparece como diferença. Só o \cod{ORDER BY} final é retirado, porque a ordem não faz parte do resultado comparado; o restante é cópia literal dos arquivos. A saída tem uma linha por consulta, com o número de linhas de cada versão, as diferenças nos dois sentidos e OK ou FALHA. As 20 deram OK.
+
+\subsection{O que esperar do ganho}
+
+O otimizador do PostgreSQL já empurra filtros para perto das tabelas e escolhe a ordem das junções. Por isso a seleção antecipada e a reordenação de junções, sozinhas, quase não mudam o plano. O ganho do Plano 1 vem sobretudo de duas técnicas que o otimizador não aplica por conta própria nessas consultas: a agregação antecipada, que troca a ordenação de milhares de linhas por texto por um agrupamento pelas chaves inteiras, e a troca da subconsulta correlacionada por junção ou semijunção, que elimina o subplano executado por linha. As medidas de cada consulta, com speedup médio e desvio padrão, estão na Seção~\ref{sec:desempenho}.

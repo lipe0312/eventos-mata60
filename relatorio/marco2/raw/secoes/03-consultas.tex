@@ -1,0 +1,103 @@
+\section{Consultas}
+\label{sec:consultas}
+
+
+\subsection{Método}
+
+As 50 consultas partem dos requisitos do Marco 1, na numeração final (RF1 a RF30 e RE1 a RE17, sem o RE7, que foi retirado). Primeiro entraram os doze relatórios do RF26, que são o pedido explícito de consulta no enunciado. Cada relatório tem pelo menos uma consulta: os mais simples viraram intermediárias, e os que dependem de regra de negócio (receita líquida, trabalhos sem cobertura, aptidão a certificado) viraram avançadas. Os demais requisitos receberam consultas de acompanhamento ou de verificação de regra. As de verificação procuram linhas que violariam uma regra, como saldo incoerente com a situação, seleção em atividade de categoria não permitida, benefício acima do limite ou valor congelado diferente do preço.
+
+Cada arquivo \cod{Qnn.sql} começa com um cabeçalho de comentários com a categoria, os requisitos, a pergunta, a justificativa, as tabelas e os recursos usados, seguido de \cod{SET SCHEMA 'eventos';}. O SQL segue o padrão ISO: \cod{JOIN ... ON}, \cod{CAST}, \cod{EXTRACT}, \cod{CASE}, \cod{COALESCE}, \cod{FETCH FIRST n ROWS ONLY} e \cod{SUM(CASE ...)} no lugar de \cod{FILTER}. Todas usam o esquema da Seção~\ref{sec:novobanco}: a edição e a categoria de uma inscrição são lidas direto em \cod{tbl_inscricao}, pela chave do preço, sem o caminho inscrição, preço, categoria e edição do Marco 1.
+
+Algumas convenções valem para todas as consultas. Inscrição ativa é a que não está \cod{CANCELADA} nem \cod{EXPIRADA}. Inscrição quitada é a que está \cod{PAGA} ou \cod{CONCLUIDA}. Seleção ativa em atividade é a \cod{RESERVADA} ou \cod{CONFIRMADA}. O vínculo vigente numa data $d$ é o que começou até $d$ e não terminou antes de $d$.
+
+Cada consulta foi escrita da forma direta em que a pergunta é lida, com o caminho completo de junções ou com subconsulta correlacionada quando a pergunta leva a isso. Nenhuma foi piorada de propósito. Essa versão é o baseline da otimização (Seções~\ref{sec:algebra} e~\ref{sec:desempenho}).
+
+\subsection{Classificação e requisitos}
+
+A Tabela~\ref{tab:consultas} mostra, para cada consulta, a categoria, os requisitos atendidos, a pergunta, o número de tabelas distintas e os recursos. Uma tabela citada duas vezes, numa autojunção ou numa subconsulta sobre ela mesma, conta uma vez só. A justificativa de cada consulta está na Tabela~\ref{tab:justificativas}.
+
+O enunciado pede pelo menos 30 intermediárias, com no mínimo três tabelas e dois recursos entre JOIN, GROUP BY, WINDOW e COUNT, e pelo menos 20 avançadas, com no mínimo três tabelas e três recursos entre SUBCONSULTA, JOIN, GROUP BY, WINDOW e COUNT. As intermediárias são Q01 a Q30 e as avançadas, Q31 a Q50. Conferimos as 50 linhas contra essas regras e todas passam. As intermediárias usam de 3 a 6 tabelas e de 2 a 5 recursos; as avançadas, de 3 a 7 tabelas e de 4 a 5 recursos.
+
+Todas foram executadas no banco populado (9.000 inscrições) e todas devolvem linhas: de 2 linhas (Q19, Q27, Q41 e Q44) a 2.204 (Q33). Em Q27, Q30 e Q48 parte das contagens sai zerada, porque a carga não gera seleção em edição agregada, item substituído nem pessoa anonimizada.
+
+\input{secoes/tab-consultas}
+
+\input{secoes/tab-justificativas}
+
+\subsection{Exemplos comentados}
+
+O código das 50 consultas está no repositório (Seção~\ref{sec:anexos}). Os dois exemplos a seguir estão entre as 20 escolhidas para otimização e aparecem como no arquivo, com o cabeçalho.
+
+\textbf{Q09, intermediária.} É o relatório xi do RF26 nas dimensões UF e categoria. A UF do participante existe por causa do RE13.
+
+\begin{lstlisting}
+-- Q09 · Intermediária
+-- Requisito(s): RF26, RE13
+-- Pergunta: Quantos participantes distintos há por UF e categoria em cada edição?
+-- Justificativa: é o relatório xi do RF26 nas dimensões UF e categoria; a UF do participante existe por causa do RE13.
+-- Tabelas: tbl_pessoa, tbl_inscricao, tbl_categoria_inscricao, tbl_edicao_evento, tbl_evento
+-- Recursos: JOIN, GROUP BY, COUNT
+SET SCHEMA 'eventos';
+
+SELECT ev.sg_evento,
+       ed.ano_edicao,
+       COALESCE(p.uf_pessoa, '--') AS uf_pessoa,
+       c.nm_categoria,
+       COUNT(DISTINCT p.cp_id_pessoa) AS nr_participantes
+FROM tbl_pessoa p
+JOIN tbl_inscricao i ON i.ce_pessoa = p.cp_id_pessoa
+JOIN tbl_categoria_inscricao c ON c.ce_edicao = i.ce_edicao
+                              AND c.nr_categoria = i.nr_categoria
+JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = c.ce_edicao
+JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento
+WHERE i.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
+GROUP BY ev.sg_evento, ed.ano_edicao, COALESCE(p.uf_pessoa, '--'), c.nr_categoria, c.nm_categoria
+ORDER BY ev.sg_evento, ed.ano_edicao, uf_pessoa, c.nr_categoria;
+\end{lstlisting}
+
+A consulta junta cinco tabelas. A categoria é alcançada pela chave composta (\cod{ce_edicao}, \cod{nr_categoria}) que a inscrição carrega desde a readequação, e daí seguem a edição e o evento. O \cod{WHERE} deixa só as inscrições ativas. O agrupamento usa a chave da categoria junto com o nome, e quem não tem UF cadastrada fica no grupo \cod{'--'}. O \cod{COUNT(DISTINCT)} conta pessoas, e não inscrições.
+
+\textbf{Q38, avançada.} Confere os dois limites de uso de benefício institucional, por edição e por período de vigência (RF17 e RE6).
+
+\begin{lstlisting}
+-- Q38 · Avançada
+-- Requisito(s): RF17, RE6
+-- Pergunta: Algum benefício passou do limite de uso por edição ou do limite do período de vigência?
+-- Justificativa: o RF17 e o RE6 limitam o uso de cada benefício por edição e por período de vigência; a consulta confere os dois limites com os usos registrados.
+-- Tabelas: tbl_beneficio, tbl_instituicao, tbl_inscricao, tbl_edicao_evento, tbl_evento
+-- Recursos: SUBCONSULTA, JOIN, GROUP BY, COUNT
+SET SCHEMA 'eventos';
+
+SELECT ins.sg_instituicao,
+       b.cp_id_beneficio,
+       b.tp_beneficio,
+       ev.sg_evento,
+       ed.ano_edicao,
+       COUNT(*) AS nr_uso_edicao,
+       b.nr_limite_por_edicao,
+       (SELECT COUNT(*)
+        FROM tbl_inscricao i2
+        WHERE i2.ce_beneficio = b.cp_id_beneficio
+          AND CAST(i2.dt_uso_beneficio AS date) BETWEEN b.dt_inicio_vigencia AND b.dt_fim_vigencia) AS nr_uso_periodo,
+       b.nr_limite_periodo,
+       CASE
+           WHEN COUNT(*) > b.nr_limite_por_edicao THEN 'S'
+           WHEN (SELECT COUNT(*)
+                 FROM tbl_inscricao i2
+                 WHERE i2.ce_beneficio = b.cp_id_beneficio
+                   AND CAST(i2.dt_uso_beneficio AS date) BETWEEN b.dt_inicio_vigencia AND b.dt_fim_vigencia)
+                > b.nr_limite_periodo THEN 'S'
+           ELSE 'N'
+       END AS ind_acima_limite
+FROM tbl_beneficio b
+JOIN tbl_instituicao ins ON ins.cp_id_instituicao = b.ce_instituicao
+JOIN tbl_inscricao i ON i.ce_beneficio = b.cp_id_beneficio
+JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = i.ce_edicao
+JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento
+WHERE i.dt_uso_beneficio IS NOT NULL
+GROUP BY ins.sg_instituicao, b.cp_id_beneficio, b.tp_beneficio, b.nr_limite_por_edicao, b.nr_limite_periodo,
+         b.dt_inicio_vigencia, b.dt_fim_vigencia, ev.sg_evento, ed.ano_edicao
+ORDER BY ind_acima_limite DESC, ins.sg_instituicao, b.cp_id_beneficio, ev.sg_evento, ed.ano_edicao;
+\end{lstlisting}
+
+O bloco externo junta benefício, instituição, inscrição, edição e evento e conta, por benefício e edição, as inscrições que usaram o benefício. O uso no período de vigência não depende da edição, por isso vem de uma subconsulta escalar correlacionada ao benefício, que conta as inscrições com data de uso dentro da vigência. O \cod{CASE} marca com \cod{'S'} o grupo que passou de qualquer um dos dois limites, e o \cod{ORDER BY} põe essas linhas primeiro. A mesma subconsulta aparece duas vezes, no \cod{SELECT} e no \cod{CASE}, porque é assim que a pergunta se escreve de forma direta. É também o ponto que a reescrita da Seção~\ref{sec:algebra} ataca: o PostgreSQL executa essa subconsulta por grupo, e cada execução varre a tabela de inscrições.

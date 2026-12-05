@@ -7,8 +7,8 @@ Banco de dados do EventOS, sistema de gestão de eventos científicos da SBTC (C
 | Pasta | Conteúdo |
 |-------|----------|
 | `modelagem/` | MER conceitual (Peter Chen, brModelo), legenda de cores e modelo lógico, por versão |
-| `sql/` | Implantação do Marco 1. `sql/main.sql` executa tudo na ordem |
-| `relatorio/` | Relatório do Marco 1 no [modelo de Capítulo de Livro da SBC](https://www.sbc.org.br/wp-content/uploads/2024/07/modeloparapublicaodecaptulosdelivros.zip): PDF e fonte LaTeX para o Overleaf |
+| `sql/` | Banco do Marco 2 (branch `marco2`): `sql/main.sql` executa tudo na ordem; consultas em `sql/06_consultas`, otimização e medição em `sql/07_otimizacao` |
+| `relatorio/` | Relatórios do Marco 1 e do Marco 2 no [modelo de Capítulo de Livro da SBC](https://www.sbc.org.br/wp-content/uploads/2024/07/modeloparapublicaodecaptulosdelivros.zip): PDF e fonte LaTeX para o Overleaf |
 | `docs/` | Tutorial de reprodução detalhado |
 | `docker/` | Ponto de entrada opcional para subir PostgreSQL e pgAdmin em containers |
 
@@ -26,7 +26,7 @@ Banco de dados do EventOS, sistema de gestão de eventos científicos da SBTC (C
 
 ## Como executar
 
-Requisitos: **PostgreSQL 14 ou superior** e `psql` (ou o *PSQL Tool* do pgAdmin). Não usa nenhuma extensão: só o PL/pgSQL, que já vem instalado em todo PostgreSQL. O usuário precisa poder criar banco e papéis, e o superusuário `postgres` atende.
+Requisitos: **PostgreSQL 14 ou superior** (o Marco 2 foi executado e medido no PostgreSQL 18.6) e `psql` (ou o *PSQL Tool* do pgAdmin). Não usa nenhuma extensão: só o PL/pgSQL, que já vem instalado em todo PostgreSQL. O usuário precisa poder criar banco e papéis, e o superusuário `postgres` atende.
 
 ### Opção 1 · PostgreSQL nativo (linha de comando)
 
@@ -78,9 +78,13 @@ Sobe PostgreSQL 16 e pgAdmin (http://localhost:5050) e executa `sql/main.sql` na
 |-------|---------|--------|
 | 1 · MIBD | DDL, regras, população, visões, metadados e testes | concluído |
 | 1 · MIBD | MER conceitual, modelo lógico e relatório SBC (PDF e fonte) | concluído |
+| 2 · OCRA | Readequação e normalização: novo MER e lógico, DDL com chaves compostas, carga e testes (73 + 34 casos) | concluído |
+| 2 · OCRA | 50 consultas (30 intermediárias e 20 avançadas), dois planos de otimização em 20 consultas e análise de desempenho | concluído |
+| 2 · OCRA | Relatório SBC em `relatorio/marco2/` (PDF e fonte) | concluído |
 
 ## Regras atendidas
 
 - SQL ISO/IEC 9075 na DDL, na população, nas visões, nos procedimentos e nos papéis. O único código fora do padrão é o corpo das funções de trigger, em PL/pgSQL, porque o PostgreSQL não aceita trigger em SQL puro.
 - Reprodução apenas com PostgreSQL e pgAdmin. O Docker é opcional.
-- Nenhuma linguagem de propósito geral acessa o banco.
+- Nenhuma linguagem de propósito geral acessa o banco. A medição do Marco 2 é feita em SQL e PL/pgSQL, dentro do PostgreSQL.
+- Nenhum `SELECT ... FOR UPDATE`: o bloqueio de linha usa `UPDATE`, que é do padrão.

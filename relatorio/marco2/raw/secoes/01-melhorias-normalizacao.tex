@@ -1,0 +1,152 @@
+\section{Melhorias e normalização}
+\label{sec:melhorias}
+
+No Marco 1, o grupo entregou o MER com 20 entidades e 30 relacionamentos, o modelo lógico com 24 tabelas, a DDL com 54 triggers, a carga sintética e 73 testes. A avaliação apontou dois tipos de erro. O primeiro é de modelagem: as entidades marcadas como fracas tinham chave própria (\cod{cp_id_*}) e não mostravam identificador parcial, e por isso a edição de um preço, de um trabalho ou de uma atividade era alcançada por mais de um caminho. O professor gravou seis casos (E13) em que esses caminhos divergiam e o banco aceitava. O segundo é de portabilidade: quatro funções usavam \cod{SELECT ... FOR UPDATE}, que o quadro 3 do documento auxiliar proíbe, e a ficha observou que nem deveria haver trigger para essas regras nesta etapa. Esta seção mostra como cada ponto foi corrigido e onde a correção pode ser conferida.
+
+\subsection{Plano de readequação}
+\label{sec:plano}
+
+A Tabela~\ref{tab:plano} liga cada frase da ficha ao problema, à mudança feita, aos requisitos afetados (numeração da Seção~1 do relatório do Marco 1) e ao lugar onde a mudança aparece. As quatro últimas linhas são decisões do próprio grupo, tomadas ao revisar o modelo já corrigido. Os arquivos citados estão em \cod{sql/} na branch \cod{marco2} do repositório \repo.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}L{3.3cm} L{2.7cm} L{3.8cm} L{1.7cm} L{2.5cm}@{}}
+\caption{Plano de readequação: frase da ficha, problema, mudança, requisitos e onde conferir}\label{tab:plano}\\
+\toprule
+Frase da ficha & Problema & Mudança & Requisitos & Onde\\
+\midrule
+\endfirsthead
+\toprule
+Frase da ficha & Problema & Mudança & Requisitos & Onde\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+``Refinar a distinção entre dependência de existência e identificação nas entidades chamadas fracas: o MER marca cp\_id\_* como identificador próprio e não explicita os identificadores parciais citados na tradução.''
+& Dez entidades amarelas com chave própria; na prática, fortes com participação total
+& Cinco fracas de verdade (Categoria, Faixa, Atividade, Trabalho e Item Financeiro) com identificador parcial \cod{nr_*} e ligação identificadora. Edição, Período, Benefício, Pagamento e Documento passam a fortes com dependência de existência
+& RF1, RF4, RF5, RF6, RF8, RF10, RF12, RF13, RF17, RF18
+& Figura~\ref{fig:m2-a}; MER e lógico (Seção~\ref{sec:novobanco})\\
+\midrule
+E13-U1: ``O preço 1 fica categoria/edição=4 e faixa/edição=1, afetando 16 inscrições desse preço.''
+& A categoria muda de edição e o preço fica com categoria e faixa de edições diferentes
+& Categoria fraca de Edição. Preço com PK (\cod{ce_edicao}, \cod{nr_categoria}, \cod{nr_faixa}, \cod{tp_associacao}) e uma só coluna de edição para as duas FKs
+& RF5, RF6, RF7, RE1
+& Figura~\ref{fig:m2-b}; \cod{fk_preco_categoria}\\
+\midrule
+E13-I2: ``após U1, aceita nova inscrição no preço 4 herdando edição 4 pela categoria e 1 pela faixa.''
+& A inscrição aponta para um preço incoerente
+& Inscrição com FK composta para a chave do Preço; sai \cod{ce_preco}
+& RF6, RE1
+& Figura~\ref{fig:m2-e}; \cod{fk_inscricao_preco}\\
+\midrule
+E13-U2: ``trabalho/edição=4, cobertura=inscrição 21/edição 1.''
+& O trabalho muda de edição e mantém a cobertura de outra edição
+& Trabalho fraco de Edição; a edição entra na chave de Autoria e na FK da cobertura
+& RF18, RF19, RE9
+& Figura~\ref{fig:m2-c}; \cod{fk_autoria_trabalho}\\
+\midrule
+E13-U4: ``aceito: cobertura permanece na pessoa 21, que já não é autora.''
+& Cobre ligava o trabalho a qualquer inscrição
+& Assina vira a associativa Autoria. Cobre e Sobretaxa ligam em Autoria. FK (\cod{ce_inscricao_cobertura}, \cod{ce_pessoa}, \cod{ce_edicao}) para Inscrição
+& RF18, RF19, RE9
+& Figura~\ref{fig:m2-c}; \cod{fk_autoria_cobertura}\\
+\midrule
+E13-U3: ``certificado 2239 permanece VALIDO na edição 3, mas sua atividade passa à edição 4.''
+& A atividade muda de edição e o certificado fica na edição antiga
+& Atividade fraca de Edição. Certificado, Restringe e Inscrição em Atividade referenciam (\cod{ce_edicao}, \cod{nr_atividade})
+& RF10, RF22, RE16, RE17
+& Figura~\ref{fig:m2-d}; FKs do certificado e da seleção\\
+\midrule
+E13-I1: ``Não há regra documentada de preservação da elegibilidade anterior.''
+& Restrição nova deixa seleções antigas fora das categorias permitidas
+& Regra documentada: a restrição vale para as seleções futuras; as já feitas continuam. O mesmo vale quando a inscrição troca de categoria antes do pagamento
+& RF10, RE17
+& Figura~\ref{fig:m2-d}; \cod{02_readequacao.sql}\\
+\midrule
+``o código usa bloqueios FOR UPDATE em SELECT comum, EXPRESSAMENTE PROIBIDOS pelo quadro 3 do documento auxiliar''
+& Comando fora do SQL ISO (Regra 6) em quatro funções
+& \cod{UPDATE} da coluna com o próprio valor, que obtém o bloqueio da linha (Seção~\ref{sec:forupdate})
+& RF11, RF17, RF19, RF22, RF29, RE6
+& \cod{03_inscricao}, \cod{05_atividade}, \cod{06_publicacao} e \cod{07_certificado}\\
+\midrule
+``Percebam que o trigger de preço não é acionado pelo UPDATE da categoria (nem era pra ter trigger nesta etapa).''
+& Coerência entre tabelas dependia de triggers incompletos
+& Saem \cod{tg_preco_mesma_edicao}, \cod{tg_restricao_mesma_edicao}, \cod{tg_certificado_atividade}, \cod{tg_item_origem} e a função \cod{fn_edicao_do_preco}. As FKs compostas fazem o trabalho
+& RF12, RF28
+& \cod{02_consistencia.sql}\\
+\midrule
+D1 (decisão do grupo)
+& \cod{dt_validade_preco} é derivada e viola a 3FN (Seção~\ref{sec:normalizacao})
+& A coluna sai de Inscrição; a validade é calculada na visão \cod{vw_inscricao_detalhe}
+& RE2, RE4, RE11
+& Figura~\ref{fig:m2-e}; \cod{01_derivadas.sql}\\
+\midrule
+D2 (decisão do grupo)
+& Retirar a agregadora de uma edição aberta deixa seleções em atividades de uma edição que já não é agregada
+& \cod{ce_edicao_agregadora} fica congelada junto com as políticas depois da abertura das inscrições
+& RF2, RF27, RE3
+& \cod{fn_edicao_politica}\\
+\midrule
+D3 (decisão do grupo)
+& Com a cobertura em Autoria, ``uma autoria coberta por trabalho'' deixou de ser estrutural
+& Trigger de contagem, da mesma classe da capacidade de vagas
+& RF19, RE9
+& \cod{fn_autoria_cobertura_unica}\\
+\midrule
+Sobretaxa (achado na readequação)
+& Um UPDATE que cobria vários trabalhos cobrava sobretaxa de todos, inclusive dos que estavam dentro do limite
+& O trigger passa a cobrar só os trabalhos acima do limite, num UPDATE de uma ou de várias linhas
+& RF12, RF19, RE9
+& \cod{06_publicacao.sql}; Tabela~\ref{tab:volumes}\\
+\end{longtable}
+}
+
+O plano mexeu no MER e no lógico, e a DDL, as regras, a carga e os testes foram refeitos a partir deles. O dicionário de entidades, a tradução das demais tabelas e os metadados do Marco 1 continuam valendo, com as mudanças desta seção.
+
+\subsection{Normalização}
+\label{sec:normalizacao}
+
+O método foi o de \cite{elmasri2018}: para cada relação, listar as dependências funcionais que vêm das chaves e das regras do domínio e conferir as formas normais em ordem. Todos os atributos são atômicos (1FN). Depois, verificamos se algum atributo não primo depende de parte de uma chave (2FN) ou de outro atributo não primo (3FN) e, por fim, se todo determinante é superchave (FNBC).
+
+O Marco 1 já estava em 3FN tabela por tabela. O erro estava entre as tabelas: a edição de um preço podia ser lida pela categoria e pela faixa, e a de um certificado, pelo próprio certificado e pela atividade. Cada caminho guardava a mesma informação de novo, e a igualdade entre eles dependia de triggers. Quando a entidade fraca passa a ser identificada pela dona, a edição vira parte da chave, e as tabelas que referenciam duas fracas da mesma edição guardam uma coluna de edição só. O caminho paralelo deixa de existir. A Tabela~\ref{tab:fn} resume as relações alteradas.
+
+{\footnotesize
+\begin{longtable}{@{}L{3.1cm} L{8.8cm} L{2.0cm}@{}}
+\caption{Dependências funcionais e forma normal das relações alteradas}\label{tab:fn}\\
+\toprule
+Relação & Dependências funcionais & Forma normal\\
+\midrule
+\endfirsthead
+\toprule
+Relação & Dependências funcionais & Forma normal\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Categoria, Faixa, Atividade, Trabalho & (\cod{ce_edicao}, \cod{nr_*}) $\rightarrow$ demais. O nome (ou o código externo) é único por edição e forma outra chave candidata & FNBC\\
+Preço & (\cod{ce_edicao}, \cod{nr_categoria}, \cod{nr_faixa}, \cod{tp_associacao}) $\rightarrow$ \cod{vl_inscricao}, \cod{vl_associacao} & FNBC\\
+Inscrição & \cod{cp_id_inscricao} $\rightarrow$ todas. As colunas do preço são a chave do Preço, e não cópias derivadas, então não há dependência transitiva & FNBC\\
+Inscrição em Atividade & (\cod{ce_inscricao}, \cod{ce_edicao_atividade}, \cod{nr_atividade}) $\rightarrow$ demais & FNBC\\
+Item Financeiro & (\cod{ce_inscricao}, \cod{nr_item}) $\rightarrow$ demais & FNBC\\
+Restringe & só a chave (\cod{ce_edicao}, \cod{nr_atividade}, \cod{nr_categoria}) & FNBC\\
+Certificado & \cod{cp_id_certificado} $\rightarrow$ demais; a atividade é referenciada por (\cod{ce_edicao}, \cod{nr_atividade}) & FNBC\\
+Vínculo Institucional & (\cod{ce_pessoa}, \cod{ce_instituicao}, \cod{dt_inicio_vinculo}) $\rightarrow$ demais & FNBC\\
+Autoria & (\cod{ce_edicao}, \cod{nr_trabalho}, \cod{ce_pessoa}) $\rightarrow$ \cod{ce_inscricao_cobertura}; \cod{ce_inscricao_cobertura} $\rightarrow$ \cod{ce_pessoa}, \cod{ce_edicao} & 3FN\\
+\end{longtable}
+}
+
+A Inscrição merece uma nota. No Marco 1, o grupo tirou a edição e a categoria da inscrição porque eram deriváveis do preço, e a ficha aceitou a justificativa. Elas voltaram, mas com outro papel: o preço passou a ter chave composta, e (\cod{ce_edicao}, \cod{nr_categoria}, \cod{nr_faixa}, \cod{tp_associacao}) é essa chave. Não existe mais um \cod{ce_preco} de onde a edição seria derivada.
+
+A decisão D1 corrige uma violação de 3FN que apareceu com essa mudança. A coluna \cod{dt_validade_preco} é sempre \cod{dt_inscricao} mais o \cod{nr_dias_reserva} da edição. Com \cod{ce_edicao} na inscrição, vale \{\cod{dt_inscricao}, \cod{ce_edicao}\} $\rightarrow$ \cod{dt_validade_preco}. O determinante não é superchave e o atributo não é primo, ou seja, há dependência transitiva da chave. A coluna saiu da tabela e a validade passou a ser calculada na visão, como o grupo já fazia com os outros atributos derivados. O cálculo é estável porque a política da edição fica congelada depois da abertura das inscrições.
+
+Autoria ficou em 3FN por escolha. A dependência \cod{ce_inscricao_cobertura} $\rightarrow$ (\cod{ce_pessoa}, \cod{ce_edicao}) diz que uma inscrição é de uma pessoa numa edição. O determinante não é superchave, o que impede a FNBC, mas o lado direito é formado por atributos primos, o que basta para a 3FN. Essa dependência é a própria regra ``quem cobre o trabalho é o autor, na mesma edição'', e a FK composta (\cod{ce_inscricao_cobertura}, \cod{ce_pessoa}, \cod{ce_edicao}) a garante dentro da tabela. Levar Autoria à FNBC exigiria separar a cobertura da pessoa, e a regra passaria a depender de uma junção entre tabelas, ou seja, de novo de um trigger. É o caso clássico em que a decomposição para FNBC não preserva as dependências, e a 3FN, que sempre admite uma decomposição que as preserva, é a escolha adequada \cite{elmasri2018}.
+
+\subsection{Retirada do FOR UPDATE}
+\label{sec:forupdate}
+
+As quatro ocorrências de \cod{SELECT ... FOR UPDATE} foram trocadas por um \cod{UPDATE} que grava na coluna o próprio valor. O comando é do padrão ISO \cite{iso9075}, obtém o bloqueio da linha até o fim da transação e não dispara trigger nem grava auditoria. Em \cod{03_inscricao}, a linha travada é a do benefício, antes das contagens de uso. Em \cod{05_atividade}, é a da atividade, antes da contagem de vagas. Em \cod{07_certificado}, é a da pessoa, antes da verificação de certificado duplicado. Em \cod{06_publicacao}, o bloqueio era na inscrição que cobre e passou para a linha da pessoa, a mesma que o cancelamento trava, então cobertura e cancelamento não se cruzam. Num teste com duas sessões, a segunda reserva da última vaga de uma atividade esperou a primeira terminar e recebeu ``sem vagas''. Nenhuma função do banco contém \cod{FOR UPDATE} ou \cod{FOR SHARE}, o que também é verificado por teste.
+
+\FloatBarrier
+\input{secoes/figuras-antes-depois}
+\FloatBarrier
