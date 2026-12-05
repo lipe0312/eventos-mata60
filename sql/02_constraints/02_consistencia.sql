@@ -14,9 +14,26 @@ BEGIN
 END;
 $$;
 
+-- Faixa usada por inscrição tem as datas e a edição congeladas: a faixa é parte da FK do preço
+-- da inscrição, e a inscrição foi validada contra o período dela. A sobreposição é conferida
+-- com a edição travada, para duas faixas concorrentes da mesma edição não passarem juntas.
 CREATE FUNCTION fn_faixa_sobreposicao() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 BEGIN
+    IF TG_OP = 'UPDATE'
+       AND (NEW.ce_edicao <> OLD.ce_edicao
+            OR NEW.dt_inicio_faixa <> OLD.dt_inicio_faixa
+            OR NEW.dt_fim_faixa <> OLD.dt_fim_faixa)
+       AND EXISTS (
+           SELECT 1 FROM tbl_inscricao
+            WHERE ce_edicao = OLD.ce_edicao AND nr_faixa = OLD.nr_faixa
+       ) THEN
+        RAISE EXCEPTION 'fn_faixa_sobreposicao: faixa (%, %) já usada por inscrição não muda de datas nem de edição',
+            OLD.ce_edicao, OLD.nr_faixa;
+    END IF;
+    -- Bloqueio ISO: UPDATE sem efeito na edição serializa as faixas concorrentes antes da busca.
+    -- cidade_evento não é política congelada (fn_edicao_politica) nem dispara outro trigger.
+    UPDATE tbl_edicao_evento SET cidade_evento = cidade_evento WHERE cp_id_edicao = NEW.ce_edicao;
     IF EXISTS (
         SELECT 1 FROM tbl_faixa_inscricao f
          WHERE f.ce_edicao = NEW.ce_edicao

@@ -79,8 +79,10 @@ FOR EACH ROW EXECUTE FUNCTION fn_preco_em_uso();
 CREATE FUNCTION fn_edicao_politica() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- A própria abertura entra na lista: adiá-la depois de atingida reabriria as políticas.
     IF OLD.dt_inicio_inscricao <= LOCALTIMESTAMP AND (
-           NEW.nr_dias_reserva IS DISTINCT FROM OLD.nr_dias_reserva
+           NEW.dt_inicio_inscricao IS DISTINCT FROM OLD.dt_inicio_inscricao
+        OR NEW.nr_dias_reserva IS DISTINCT FROM OLD.nr_dias_reserva
         OR NEW.nr_dias_limite_reembolso IS DISTINCT FROM OLD.nr_dias_limite_reembolso
         OR NEW.pc_reembolso IS DISTINCT FROM OLD.pc_reembolso
         OR NEW.ind_exige_credenciamento IS DISTINCT FROM OLD.ind_exige_credenciamento

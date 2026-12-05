@@ -143,3 +143,32 @@ $$;
 CREATE TRIGGER tg_inscricao_atividade_cancela_item
 AFTER UPDATE OF status_inscricao_atividade ON tbl_inscricao_atividade
 FOR EACH ROW EXECUTE FUNCTION fn_inscricao_atividade_cancela_item();
+
+-- A capacidade não cai abaixo da ocupação (seleções RESERVADA ou CONFIRMADA). O UPDATE já trava
+-- a linha da atividade antes deste trigger, a mesma que a reserva trava por UPDATE sem efeito
+-- (fn_inscricao_atividade_insert): reserva e redução se serializam. O WHEN deixa de fora esse
+-- UPDATE sem efeito e qualquer aumento, por isso não há laço com a reserva.
+CREATE FUNCTION fn_atividade_capacidade() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
+DECLARE
+    v_ocupacao bigint;
+BEGIN
+    SELECT COUNT(*) INTO v_ocupacao
+      FROM tbl_inscricao_atividade
+     WHERE ce_edicao_atividade = OLD.ce_edicao
+       AND nr_atividade = OLD.nr_atividade
+       AND status_inscricao_atividade IN ('RESERVADA', 'CONFIRMADA');
+    IF NEW.nr_capacidade < v_ocupacao THEN
+        RAISE EXCEPTION 'fn_atividade_capacidade: capacidade % menor que a ocupação atual (%) da atividade (%, %)',
+            NEW.nr_capacidade, v_ocupacao, OLD.ce_edicao, OLD.nr_atividade;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER tg_atividade_capacidade
+BEFORE UPDATE OF nr_capacidade ON tbl_atividade
+FOR EACH ROW
+WHEN (NEW.nr_capacidade IS NOT NULL
+      AND (OLD.nr_capacidade IS NULL OR NEW.nr_capacidade < OLD.nr_capacidade))
+EXECUTE FUNCTION fn_atividade_capacidade();

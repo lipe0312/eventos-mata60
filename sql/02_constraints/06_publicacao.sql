@@ -9,6 +9,29 @@ DECLARE
     v_status varchar(25);
     v_autor  boolean;
 BEGIN
+    -- Saída de uma cobertura (retirada, troca ou exclusão da autoria). Se a inscrição tem
+    -- sobretaxa válida, a contagem de excedentes está congelada no item: tirar qualquer um dos
+    -- trabalhos cobertos deixaria a sobretaxa sem excedente. A reorganização passa pelo
+    -- cancelamento da inscrição, que cancela os itens antes de liberar as coberturas.
+    IF TG_OP <> 'INSERT'
+       AND OLD.ce_inscricao_cobertura IS NOT NULL
+       AND (TG_OP = 'DELETE' OR NEW.ce_inscricao_cobertura IS DISTINCT FROM OLD.ce_inscricao_cobertura) THEN
+        -- Bloqueio ISO: a mesma linha de pessoa travada na cobertura e no cancelamento.
+        UPDATE tbl_pessoa SET ind_anonimizada = ind_anonimizada WHERE cp_id_pessoa = OLD.ce_pessoa;
+        IF EXISTS (
+            SELECT 1 FROM tbl_item_financeiro
+             WHERE ce_inscricao = OLD.ce_inscricao_cobertura
+               AND tp_item = 'TAXA_PUBLICACAO'
+               AND status_item = 'VALIDO'
+        ) THEN
+            RAISE EXCEPTION 'fn_autoria_cobertura: a inscrição % tem sobretaxa de publicação válida; suas coberturas não podem ser retiradas nem trocadas',
+                OLD.ce_inscricao_cobertura;
+        END IF;
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+
     IF NEW.ce_inscricao_cobertura IS NULL
        OR (TG_OP = 'UPDATE' AND NEW.ce_inscricao_cobertura IS NOT DISTINCT FROM OLD.ce_inscricao_cobertura) THEN
         RETURN NEW;
@@ -35,7 +58,7 @@ END;
 $$;
 
 CREATE TRIGGER tg_autoria_cobertura
-BEFORE INSERT OR UPDATE OF ce_inscricao_cobertura ON tbl_autoria
+BEFORE INSERT OR UPDATE OF ce_inscricao_cobertura OR DELETE ON tbl_autoria
 FOR EACH ROW EXECUTE FUNCTION fn_autoria_cobertura();
 
 -- No máximo uma autoria com cobertura por trabalho. A cobertura de inscrição cancelada ou
@@ -66,7 +89,8 @@ CREATE TRIGGER tg_autoria_cobertura_unica
 AFTER INSERT OR UPDATE OF ce_edicao, nr_trabalho, ce_inscricao_cobertura ON tbl_autoria
 FOR EACH ROW EXECUTE FUNCTION fn_autoria_cobertura_unica();
 
--- Trocar ou retirar uma cobertura que já gerou sobretaxa é recusado pela FK do item,
+-- Trocar ou retirar uma cobertura que já gerou sobretaxa é recusado pela FK do item, e as
+-- demais coberturas de uma inscrição com sobretaxa válida são recusadas por fn_autoria_cobertura;
 -- por isso não há item de cobertura anterior a cancelar aqui.
 -- O trigger roda por linha, no fim do comando: num UPDATE de várias linhas, cada disparo já
 -- vê todas as coberturas. Por isso o cálculo é sobre a inscrição, não sobre a linha: os

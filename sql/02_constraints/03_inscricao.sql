@@ -219,6 +219,11 @@ BEGIN
                   OR NEW.tp_associacao <> OLD.tp_associacao;
 
     IF v_preco_mudou OR NEW.ce_beneficio IS DISTINCT FROM OLD.ce_beneficio THEN
+        -- Os itens do preço novo só nascem no AFTER (fn_inscricao_pos_update). Mudar a situação
+        -- no mesmo comando conferiria o saldo e a comprovação com os itens e a categoria antigos.
+        IF NEW.status_inscricao <> OLD.status_inscricao THEN
+            RAISE EXCEPTION 'fn_inscricao_update: troca de preço ou benefício e troca de situação exigem comandos separados';
+        END IF;
         IF OLD.status_inscricao NOT IN ('INICIADA', 'AGUARDANDO_VALIDACAO', 'AGUARDANDO_PAGAMENTO') THEN
             RAISE EXCEPTION 'fn_inscricao_update: preço e benefício só mudam antes do pagamento';
         END IF;
