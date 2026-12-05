@@ -17,11 +17,15 @@
 | Q40 | ix_auditoria_tabela_operacao |
 | Q42 | ix_inscricao_pessoa_edicao |
 | Q43 | ix_inscricao_atividade_vaga |
-| Q44 | ix_pagamento_estornado, ix_inscricao_edicao_chave |
+| Q44 | ix_pagamento_estornado |
 | Q48 | ix_pagamento_confirmado |
 | Q50 | ix_inscricao_preco, ix_item_financeiro_inscricao |
 
-O conjunto é global: um índice criado para uma consulta também pode entrar no plano de outra (por exemplo, `ix_inscricao_edicao_chave` aparece na Q26 e na Q44). O plano INDICE de cada consulta mede a consulta original com os 14 índices presentes.
+O conjunto é global: um índice criado para uma consulta também pode entrar no plano de outra (por exemplo, `ix_inscricao_edicao_chave` aparece na Q26, e `ix_inscricao_preco`, criado para a Q50, aparece na Q05 e na Q30). Por isso o plano INDICE de cada consulta mede a consulta original com os 14 índices presentes: o `02_executar.sql` cria o conjunto inteiro antes do bloco INDICE de cada consulta e o remove logo depois.
+
+Os scripts de índice não rodam `ANALYZE`. Os 14 índices são sobre colunas simples, sem expressão, e as estatísticas que o otimizador usa são as das colunas da tabela, que não mudam com a criação ou a remoção de um índice. O benchmark faz um único `VACUUM ANALYZE` no início, e os três tratamentos são planejados com as mesmas estatísticas.
+
+A Q44 foi corrigida depois da primeira rodada: em vez de ficar só com o último estorno de cada inscrição (um `MAX` correlacionado), ela audita cada pagamento estornado. O índice `ix_pagamento_estornado` passou de `(ce_inscricao, cp_id_pagamento)`, que servia ao `MAX`, para `(ce_inscricao)`, com o mesmo predicado parcial: a seleção dos 117 estornos vira Bitmap Index Scan no lugar da varredura sequencial das 205 páginas do pagamento. Uma versão de cobertura, com `INCLUDE (vl_pagamento, vl_reembolso, dt_reembolso)`, dava Index Only Scan e o mesmo tempo (cerca de 0,57 ms contra 0,86 ms sem índice, média de 30 execuções), e ficou a versão mais simples.
 
 ## Candidatos testados e descartados
 

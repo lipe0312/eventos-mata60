@@ -13,7 +13,10 @@
 -- Os candidatos que o otimizador não escolheu ficaram fora e estão registrados em indices/README.md.
 --
 -- Índices só de índice (INCLUDE) dependem do mapa de visibilidade da tabela; o 02_executar.sql roda
--- VACUUM ANALYZE antes de medir.
+-- VACUUM ANALYZE uma vez, antes de medir. O arquivo não roda ANALYZE: todos os índices são sobre
+-- colunas simples (nenhum sobre expressão), e as estatísticas que o otimizador usa são as das colunas
+-- da tabela, que não mudam com a criação ou a remoção de um índice. Assim BASELINE, ALGEBRA e INDICE
+-- são planejados com as mesmas estatísticas.
 --
 -- Os índices parciais (WHERE ...) só são usados quando o filtro da consulta implica o predicado do
 -- índice; por isso o predicado repete o filtro da consulta que ele atende.
@@ -42,18 +45,19 @@ CREATE INDEX ix_inscricao_atividade_vaga
 
 -- Q38. Só 264 das 9.000 inscrições usaram benefício. O índice parcial cobre exatamente essas linhas:
 -- a varredura principal (dt_uso_beneficio IS NOT NULL) vira Index Scan, e as duas subconsultas de uso
--- no período, executadas 40 vezes cada com varredura sequencial da inscrição, viram Index Only Scan
--- por ce_beneficio.
+-- no período, executadas 40 vezes cada com varredura sequencial da inscrição, viram Index Scan por
+-- ce_beneficio (a situação da inscrição, que exclui canceladas e expiradas, é lida na tabela para as
+-- poucas linhas de cada benefício).
 CREATE INDEX ix_inscricao_beneficio
     ON tbl_inscricao (ce_beneficio, dt_uso_beneficio)
     WHERE dt_uso_beneficio IS NOT NULL;
 
--- Q44. No baseline, o MAX correlacionado no WHERE faz o otimizador estimar 1 pagamento estornado e
--- escolher laço aninhado com varredura sequencial da inscrição para cada um dos 117 estornos
--- (~500 mil linhas descartadas pelo filtro de junção). Com o índice parcial dos estornados, a seleção
--- vira Bitmap Index Scan e o subplano do MAX lê o índice; a inscrição passa a ser acessada pela chave.
+-- Q44. A auditoria lê cada pagamento estornado: 117 dos 8.723. No baseline é varredura sequencial
+-- das 205 páginas do pagamento com filtro; com o índice parcial, que guarda só os estornados, a
+-- seleção vira Bitmap Index Scan. A inscrição continua lida por varredura sequencial na junção por
+-- hash, então o ganho fica limitado à leitura do pagamento (a consulta inteira leva cerca de 1 ms).
 CREATE INDEX ix_pagamento_estornado
-    ON tbl_pagamento (ce_inscricao, cp_id_pagamento)
+    ON tbl_pagamento (ce_inscricao)
     WHERE status_pagamento = 'ESTORNADO';
 
 -- Q40 (e Q26). A auditoria tem 68.104 linhas com duas colunas de texto largas. O baseline faz
@@ -144,10 +148,3 @@ CREATE INDEX ix_pagamento_receita
     ON tbl_pagamento (ce_inscricao)
     INCLUDE (vl_pagamento, vl_reembolso)
     WHERE status_pagamento IN ('CONFIRMADO', 'ESTORNADO');
-
--- Estatísticas atualizadas para o otimizador considerar os índices novos.
-ANALYZE tbl_inscricao;
-ANALYZE tbl_inscricao_atividade;
-ANALYZE tbl_pagamento;
-ANALYZE tbl_auditoria;
-ANALYZE tbl_item_financeiro;

@@ -11,17 +11,25 @@
 --
 -- Como a função mede: executa a consulta uma vez para aquecer o cache
 -- (resultado descartado) e depois N vezes com EXPLAIN (ANALYZE, FORMAT JSON),
--- gravando o campo "Execution Time" do plano, em milissegundos. Esse tempo
--- é medido pelo próprio servidor e não inclui rede nem exibição no cliente.
--- Tudo roda dentro do SGBD, em PL/pgSQL.
+-- gravando o campo "Execution Time" do plano, em milissegundos, e o instante
+-- real de cada execução (clock_timestamp, que avança dentro da transação;
+-- LOCALTIMESTAMP repetiria a hora de início da chamada). Esse tempo é medido
+-- pelo próprio servidor e não inclui rede nem exibição no cliente. Tudo roda
+-- dentro do SGBD, em PL/pgSQL.
+--
+-- O script pode rodar de novo: ele apaga o schema benchmark inteiro (tabela,
+-- função e a visão vw_resultado criada por 03_resultados.sql, que depende da
+-- tabela) e cria tudo outra vez. O DROP do SQL padrão não tem forma
+-- condicional e falha quando o objeto não existe, o que impediria a primeira
+-- execução; por isso usamos o IF EXISTS do PostgreSQL, só aqui.
 --
 -- Uso: psql -d <banco> -f 01_estrutura.sql
 
 SET client_min_messages = warning;
 
-CREATE SCHEMA IF NOT EXISTS benchmark;
+DROP SCHEMA IF EXISTS benchmark CASCADE;
 
-DROP TABLE IF EXISTS benchmark.tbl_medicao;
+CREATE SCHEMA benchmark;
 
 CREATE TABLE benchmark.tbl_medicao (
     cp_id_medicao  integer GENERATED ALWAYS AS IDENTITY,
@@ -29,7 +37,7 @@ CREATE TABLE benchmark.tbl_medicao (
     tp_plano       varchar(8)    NOT NULL,
     nr_execucao    smallint      NOT NULL,
     vl_tempo_ms    numeric(12,3) NOT NULL,
-    dt_medicao     timestamp     NOT NULL DEFAULT LOCALTIMESTAMP,
+    dt_medicao     timestamp     NOT NULL,
     CONSTRAINT pk_medicao PRIMARY KEY (cp_id_medicao),
     CONSTRAINT uk_medicao UNIQUE (cd_consulta, tp_plano, nr_execucao),
     CONSTRAINT ck_medicao_plano CHECK (tp_plano IN ('BASELINE', 'ALGEBRA', 'INDICE')),
@@ -42,7 +50,7 @@ CREATE TABLE benchmark.tbl_medicao (
 -- p_sql:      texto da consulta, sem ponto e vírgula final
 -- p_vezes:    número de execuções medidas (a rubrica pede pelo menos 20)
 -- Uma nova chamada para o mesmo par (consulta, plano) substitui a anterior.
-CREATE OR REPLACE FUNCTION benchmark.fn_medir(p_consulta varchar,
+CREATE FUNCTION benchmark.fn_medir(p_consulta varchar,
                                               p_plano varchar,
                                               p_sql varchar,
                                               p_vezes int)
@@ -69,8 +77,8 @@ BEGIN
     FOR i IN 1 .. p_vezes LOOP
         EXECUTE 'EXPLAIN (ANALYZE, FORMAT JSON) ' || p_sql INTO v_plano;
         v_tempo := CAST(v_plano -> 0 ->> 'Execution Time' AS numeric);
-        INSERT INTO benchmark.tbl_medicao (cd_consulta, tp_plano, nr_execucao, vl_tempo_ms)
-        VALUES (p_consulta, p_plano, i, v_tempo);
+        INSERT INTO benchmark.tbl_medicao (cd_consulta, tp_plano, nr_execucao, vl_tempo_ms, dt_medicao)
+        VALUES (p_consulta, p_plano, i, v_tempo, CAST(clock_timestamp() AS timestamp));
         v_soma := v_soma + v_tempo;
     END LOOP;
 

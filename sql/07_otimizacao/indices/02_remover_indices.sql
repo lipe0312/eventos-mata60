@@ -22,8 +22,3 @@ DROP INDEX IF EXISTS ix_inscricao_preco;
 DROP INDEX IF EXISTS ix_item_financeiro_inscricao;
 DROP INDEX IF EXISTS ix_pagamento_receita;
 
-ANALYZE tbl_inscricao;
-ANALYZE tbl_inscricao_atividade;
-ANALYZE tbl_pagamento;
-ANALYZE tbl_auditoria;
-ANALYZE tbl_item_financeiro;
