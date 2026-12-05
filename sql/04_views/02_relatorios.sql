@@ -1,11 +1,13 @@
 SET SCHEMA 'eventos';
 
+-- RF26 (i). A junção com os vínculos vigentes pode repetir a inscrição quando a pessoa tem mais de um
+-- vínculo vigente na mesma instituição; por isso a contagem é de inscrições distintas.
 CREATE VIEW vw_inscritos_evento_categoria_instituicao AS
 SELECT d.sg_evento,
        d.ano_edicao,
        d.nm_categoria,
        COALESCE(ins.sg_instituicao, 'SEM VÍNCULO') AS sg_instituicao,
-       COUNT(*) AS nr_inscritos
+       COUNT(DISTINCT d.cp_id_inscricao) AS nr_inscritos
   FROM vw_inscricao_detalhe d
   LEFT JOIN tbl_vinculo_institucional v
     ON v.ce_pessoa = d.ce_pessoa
