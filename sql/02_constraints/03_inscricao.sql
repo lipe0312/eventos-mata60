@@ -327,6 +327,8 @@ BEGIN
            SET status_item = 'CANCELADO'
          WHERE ce_inscricao = NEW.cp_id_inscricao
            AND status_item = 'VALIDO';
+        -- Bloqueio ISO: mesma linha de pessoa travada por fn_autoria_cobertura; cobertura e cancelamento não se cruzam.
+        UPDATE tbl_pessoa SET ind_anonimizada = ind_anonimizada WHERE cp_id_pessoa = NEW.ce_pessoa;
         -- Libera a cobertura dos trabalhos. A que gerou sobretaxa fica presa pela FK do item
         -- (histórico) e deixa de contar na regra de uma cobertura por trabalho (06_publicacao).
         UPDATE tbl_autoria
