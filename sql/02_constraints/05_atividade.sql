@@ -5,26 +5,32 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 DECLARE
     v_insc       tbl_inscricao%ROWTYPE;
     v_ativ       tbl_atividade%ROWTYPE;
-    v_edicao     bigint;
-    v_categoria  bigint;
+    v_dias       smallint;
     v_ocupacao   bigint;
 BEGIN
     SELECT * INTO v_insc FROM tbl_inscricao WHERE cp_id_inscricao = NEW.ce_inscricao;
-    SELECT * INTO v_ativ FROM tbl_atividade WHERE cp_id_atividade = NEW.ce_atividade FOR UPDATE;
-    v_edicao := fn_edicao_do_preco(v_insc.ce_preco);
-    SELECT ce_categoria INTO v_categoria FROM tbl_preco WHERE cp_id_preco = v_insc.ce_preco;
+    -- Bloqueio ISO: UPDATE sem efeito na atividade serializa as reservas concorrentes antes da contagem de vagas.
+    UPDATE tbl_atividade SET nr_capacidade = nr_capacidade
+     WHERE ce_edicao = NEW.ce_edicao_atividade AND nr_atividade = NEW.nr_atividade;
+    SELECT * INTO v_ativ FROM tbl_atividade
+     WHERE ce_edicao = NEW.ce_edicao_atividade AND nr_atividade = NEW.nr_atividade;
 
-    IF v_ativ.ce_edicao <> v_edicao AND NOT EXISTS (
+    IF NEW.ce_edicao_atividade <> v_insc.ce_edicao AND NOT EXISTS (
         SELECT 1 FROM tbl_edicao_evento
-         WHERE cp_id_edicao = v_ativ.ce_edicao
-           AND ce_edicao_agregadora = v_edicao
+         WHERE cp_id_edicao = NEW.ce_edicao_atividade
+           AND ce_edicao_agregadora = v_insc.ce_edicao
     ) THEN
         RAISE EXCEPTION 'fn_inscricao_atividade_insert: a atividade não pertence à edição da inscrição';
     END IF;
-    IF EXISTS (SELECT 1 FROM tbl_restricao_atividade WHERE ce_atividade = NEW.ce_atividade)
+    -- A categoria é comparada pela chave completa (edição, número), nunca só pelo número.
+    IF EXISTS (
+           SELECT 1 FROM tbl_restricao_atividade
+            WHERE ce_edicao = NEW.ce_edicao_atividade AND nr_atividade = NEW.nr_atividade
+       )
        AND NOT EXISTS (
            SELECT 1 FROM tbl_restricao_atividade
-            WHERE ce_atividade = NEW.ce_atividade AND ce_categoria = v_categoria
+            WHERE ce_edicao = NEW.ce_edicao_atividade AND nr_atividade = NEW.nr_atividade
+              AND ce_edicao = v_insc.ce_edicao AND nr_categoria = v_insc.nr_categoria
        ) THEN
         RAISE EXCEPTION 'fn_inscricao_atividade_insert: a categoria da inscrição não pode selecionar esta atividade';
     END IF;
@@ -33,7 +39,8 @@ BEGIN
         IF v_insc.status_inscricao NOT IN ('INICIADA', 'AGUARDANDO_VALIDACAO', 'AGUARDANDO_PAGAMENTO') THEN
             RAISE EXCEPTION 'fn_inscricao_atividade_insert: reserva exige inscrição ainda não paga';
         END IF;
-        NEW.dt_expira_reserva := COALESCE(NEW.dt_expira_reserva, v_insc.dt_validade_preco);
+        SELECT nr_dias_reserva INTO v_dias FROM tbl_edicao_evento WHERE cp_id_edicao = v_insc.ce_edicao;
+        NEW.dt_expira_reserva := COALESCE(NEW.dt_expira_reserva, v_insc.dt_inscricao + v_dias * INTERVAL '1' DAY);
     ELSIF NEW.status_inscricao_atividade = 'CONFIRMADA' THEN
         IF v_insc.status_inscricao <> 'PAGA' OR COALESCE(v_ativ.vl_atividade, 0) > 0 THEN
             RAISE EXCEPTION 'fn_inscricao_atividade_insert: só atividade gratuita é confirmada direto, em inscrição paga';
@@ -45,10 +52,12 @@ BEGIN
     IF v_ativ.nr_capacidade IS NOT NULL THEN
         SELECT COUNT(*) INTO v_ocupacao
           FROM tbl_inscricao_atividade
-         WHERE ce_atividade = NEW.ce_atividade
+         WHERE ce_edicao_atividade = NEW.ce_edicao_atividade
+           AND nr_atividade = NEW.nr_atividade
            AND status_inscricao_atividade IN ('RESERVADA', 'CONFIRMADA');
         IF v_ocupacao >= v_ativ.nr_capacidade THEN
-            RAISE EXCEPTION 'fn_inscricao_atividade_insert: atividade % sem vagas', NEW.ce_atividade;
+            RAISE EXCEPTION 'fn_inscricao_atividade_insert: atividade (%, %) sem vagas',
+                NEW.ce_edicao_atividade, NEW.nr_atividade;
         END IF;
     END IF;
     RETURN NEW;
@@ -65,14 +74,15 @@ DECLARE
     v_valor numeric(10,2);
     v_nr    smallint;
 BEGIN
-    SELECT vl_atividade INTO v_valor FROM tbl_atividade WHERE cp_id_atividade = NEW.ce_atividade;
+    SELECT vl_atividade INTO v_valor FROM tbl_atividade
+     WHERE ce_edicao = NEW.ce_edicao_atividade AND nr_atividade = NEW.nr_atividade;
     IF COALESCE(v_valor, 0) > 0 THEN
         SELECT COALESCE(MAX(nr_item), 0) + 1 INTO v_nr
           FROM tbl_item_financeiro WHERE ce_inscricao = NEW.ce_inscricao;
         INSERT INTO tbl_item_financeiro
-            (ce_inscricao, ce_inscricao_atividade, nr_item, tp_item, vl_item, status_item, dt_criacao)
+            (ce_inscricao, nr_item, ce_edicao_atividade, nr_atividade, tp_item, vl_item, status_item, dt_criacao)
         VALUES
-            (NEW.ce_inscricao, NEW.cp_id_inscricao_atividade, v_nr, 'ATIVIDADE', v_valor, 'VALIDO', NEW.dt_inclusao);
+            (NEW.ce_inscricao, v_nr, NEW.ce_edicao_atividade, NEW.nr_atividade, 'ATIVIDADE', v_valor, 'VALIDO', NEW.dt_inclusao);
     END IF;
     RETURN NULL;
 END;
@@ -86,7 +96,8 @@ CREATE FUNCTION fn_inscricao_atividade_update() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 BEGIN
     IF NEW.ce_inscricao <> OLD.ce_inscricao
-       OR NEW.ce_atividade <> OLD.ce_atividade
+       OR NEW.ce_edicao_atividade <> OLD.ce_edicao_atividade
+       OR NEW.nr_atividade <> OLD.nr_atividade
        OR NEW.dt_inclusao <> OLD.dt_inclusao THEN
         RAISE EXCEPTION 'fn_inscricao_atividade_update: inscrição, atividade e data de inclusão são imutáveis';
     END IF;
@@ -120,7 +131,9 @@ BEGIN
        AND OLD.status_inscricao_atividade NOT IN ('CANCELADA', 'EXPIRADA') THEN
         UPDATE tbl_item_financeiro
            SET status_item = 'CANCELADO'
-         WHERE ce_inscricao_atividade = NEW.cp_id_inscricao_atividade
+         WHERE ce_inscricao = NEW.ce_inscricao
+           AND ce_edicao_atividade = NEW.ce_edicao_atividade
+           AND nr_atividade = NEW.nr_atividade
            AND status_item = 'VALIDO';
     END IF;
     RETURN NULL;
