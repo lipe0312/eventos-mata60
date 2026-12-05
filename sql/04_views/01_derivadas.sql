@@ -7,23 +7,22 @@ SELECT i.cp_id_inscricao,
        ev.sg_evento,
        ed.cp_id_edicao,
        ed.ano_edicao,
-       c.cp_id_categoria,
+       i.nr_categoria,
        c.nm_categoria,
-       f.cp_id_faixa,
+       i.nr_faixa,
        f.nm_faixa,
-       p.tp_associacao,
+       i.tp_associacao,
        i.ce_beneficio,
        i.status_inscricao,
        i.dt_inscricao,
-       i.dt_validade_preco,
+       i.dt_inscricao + ed.nr_dias_reserva * INTERVAL '1' DAY AS dt_validade_preco,
        i.dt_confirmacao,
        i.dt_cancelamento,
        i.dt_credenciamento
   FROM tbl_inscricao i
-  JOIN tbl_preco p ON p.cp_id_preco = i.ce_preco
-  JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
-  JOIN tbl_faixa_inscricao f ON f.cp_id_faixa = p.ce_faixa
-  JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = c.ce_edicao
+  JOIN tbl_categoria_inscricao c ON c.ce_edicao = i.ce_edicao AND c.nr_categoria = i.nr_categoria
+  JOIN tbl_faixa_inscricao f ON f.ce_edicao = i.ce_edicao AND f.nr_faixa = i.nr_faixa
+  JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = i.ce_edicao
   JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento;
 
 CREATE VIEW vw_valor_inscricao AS

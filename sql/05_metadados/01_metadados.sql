@@ -22,16 +22,18 @@ SELECT tc.table_name, tc.constraint_type, COUNT(*) AS nr_restricoes
 
 SELECT kcu.table_name AS tabela_origem,
        kcu.column_name AS coluna_origem,
-       ccu.table_name AS tabela_destino,
-       ccu.column_name AS coluna_destino,
+       ref.table_name AS tabela_destino,
+       ref.column_name AS coluna_destino,
        rc.constraint_name
   FROM information_schema.referential_constraints rc
   JOIN information_schema.key_column_usage kcu
     ON kcu.constraint_schema = rc.constraint_schema AND kcu.constraint_name = rc.constraint_name
-  JOIN information_schema.constraint_column_usage ccu
-    ON ccu.constraint_schema = rc.unique_constraint_schema AND ccu.constraint_name = rc.unique_constraint_name
+  JOIN information_schema.key_column_usage ref
+    ON ref.constraint_schema = rc.unique_constraint_schema
+   AND ref.constraint_name = rc.unique_constraint_name
+   AND ref.ordinal_position = kcu.position_in_unique_constraint
  WHERE rc.constraint_schema = 'eventos'
- ORDER BY kcu.table_name, kcu.column_name;
+ ORDER BY kcu.table_name, rc.constraint_name, kcu.ordinal_position;
 
 SELECT tc.table_name, cc.constraint_name, cc.check_clause
   FROM information_schema.check_constraints cc

@@ -96,9 +96,9 @@ SELECT d.sg_evento,
        ia.ce_inscricao,
        d.ce_pessoa,
        ia.status_inscricao_atividade,
-       COUNT(*) OVER (PARTITION BY a.cp_id_atividade) AS nr_ocupacao
+       COUNT(*) OVER (PARTITION BY a.ce_edicao, a.nr_atividade) AS nr_ocupacao
   FROM tbl_inscricao_atividade ia
-  JOIN tbl_atividade a ON a.cp_id_atividade = ia.ce_atividade
+  JOIN tbl_atividade a ON a.ce_edicao = ia.ce_edicao_atividade AND a.nr_atividade = ia.nr_atividade
   JOIN vw_inscricao_detalhe d ON d.cp_id_inscricao = ia.ce_inscricao
  WHERE a.nr_capacidade IS NOT NULL
    AND ia.status_inscricao_atividade IN ('RESERVADA', 'CONFIRMADA');
@@ -106,17 +106,28 @@ SELECT d.sg_evento,
 CREATE VIEW vw_trabalho_sem_cobertura AS
 SELECT ev.sg_evento,
        ed.ano_edicao,
-       t.cp_id_trabalho,
+       t.ce_edicao,
+       t.nr_trabalho,
        t.cd_trabalho_externo,
        t.titulo_trabalho,
-       CASE WHEN t.ce_inscricao_cobertura IS NULL THEN 'SEM INSCRIÇÃO DE COBERTURA'
+       CASE WHEN NOT EXISTS (
+                SELECT 1 FROM tbl_autoria au
+                 WHERE au.ce_edicao = t.ce_edicao
+                   AND au.nr_trabalho = t.nr_trabalho
+                   AND au.ce_inscricao_cobertura IS NOT NULL
+            ) THEN 'SEM INSCRIÇÃO DE COBERTURA'
             ELSE 'INSCRIÇÃO DE COBERTURA NÃO PAGA' END AS ds_motivo
   FROM tbl_trabalho t
   JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = t.ce_edicao
   JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento
-  LEFT JOIN tbl_inscricao i ON i.cp_id_inscricao = t.ce_inscricao_cobertura
- WHERE t.ce_inscricao_cobertura IS NULL
-    OR i.status_inscricao NOT IN ('PAGA', 'CONCLUIDA');
+ WHERE NOT EXISTS (
+       SELECT 1
+         FROM tbl_autoria au
+         JOIN tbl_inscricao i ON i.cp_id_inscricao = au.ce_inscricao_cobertura
+        WHERE au.ce_edicao = t.ce_edicao
+          AND au.nr_trabalho = t.nr_trabalho
+          AND i.status_inscricao IN ('PAGA', 'CONCLUIDA')
+ );
 
 CREATE VIEW vw_credenciados_dia_atividade AS
 SELECT d.sg_evento,
@@ -134,10 +145,11 @@ SELECT d.sg_evento,
        a.nm_atividade,
        COUNT(*)
   FROM tbl_inscricao_atividade ia
-  JOIN tbl_atividade a ON a.cp_id_atividade = ia.ce_atividade
+  JOIN tbl_atividade a ON a.ce_edicao = ia.ce_edicao_atividade AND a.nr_atividade = ia.nr_atividade
   JOIN vw_inscricao_detalhe d ON d.cp_id_inscricao = ia.ce_inscricao
  WHERE ia.dt_presenca IS NOT NULL
- GROUP BY d.cp_id_edicao, d.sg_evento, d.ano_edicao, CAST(ia.dt_presenca AS date), a.cp_id_atividade, a.nm_atividade;
+ GROUP BY d.cp_id_edicao, d.sg_evento, d.ano_edicao, CAST(ia.dt_presenca AS date), a.ce_edicao, a.nr_atividade,
+          a.nm_atividade;
 
 CREATE VIEW vw_distribuicao_participantes AS
 SELECT d.sg_evento,

@@ -7,18 +7,18 @@ SELECT i.cp_id_inscricao,
        'PENDENTE',
        'documentos/' || CAST(i.cp_id_inscricao AS varchar(20)) || '/1.pdf'
   FROM tbl_inscricao i
-  JOIN tbl_preco p ON p.cp_id_preco = i.ce_preco
-  JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
+  JOIN tbl_categoria_inscricao c ON c.ce_edicao = i.ce_edicao AND c.nr_categoria = i.nr_categoria
  WHERE c.ind_exige_comprovacao
  ORDER BY i.cp_id_inscricao;
 
 UPDATE tbl_inscricao
    SET status_inscricao = 'AGUARDANDO_VALIDACAO'
- WHERE ce_preco IN (
-       SELECT p.cp_id_preco
-         FROM tbl_preco p
-         JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
-        WHERE c.ind_exige_comprovacao
+ WHERE EXISTS (
+       SELECT 1
+         FROM tbl_categoria_inscricao c
+        WHERE c.ce_edicao = tbl_inscricao.ce_edicao
+          AND c.nr_categoria = tbl_inscricao.nr_categoria
+          AND c.ind_exige_comprovacao
  );
 
 UPDATE tbl_documento_comprovacao d
@@ -28,9 +28,7 @@ UPDATE tbl_documento_comprovacao d
        ce_pessoa_analise = (
            SELECT o.ce_pessoa
              FROM tbl_inscricao i
-             JOIN tbl_preco p ON p.cp_id_preco = i.ce_preco
-             JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
-             JOIN tbl_organizacao_edicao o ON o.ce_edicao = c.ce_edicao AND o.tp_papel = 'COORD_GERAL'
+             JOIN tbl_organizacao_edicao o ON o.ce_edicao = i.ce_edicao AND o.tp_papel = 'COORD_GERAL'
             WHERE i.cp_id_inscricao = d.ce_inscricao
        )
  WHERE MOD(d.ce_inscricao, 10) <> 9;
@@ -51,9 +49,7 @@ UPDATE tbl_documento_comprovacao d
        ce_pessoa_analise = (
            SELECT o.ce_pessoa
              FROM tbl_inscricao i
-             JOIN tbl_preco p ON p.cp_id_preco = i.ce_preco
-             JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
-             JOIN tbl_organizacao_edicao o ON o.ce_edicao = c.ce_edicao AND o.tp_papel = 'COORD_GERAL'
+             JOIN tbl_organizacao_edicao o ON o.ce_edicao = i.ce_edicao AND o.tp_papel = 'COORD_GERAL'
             WHERE i.cp_id_inscricao = d.ce_inscricao
        )
  WHERE d.status_documento = 'PENDENTE'
