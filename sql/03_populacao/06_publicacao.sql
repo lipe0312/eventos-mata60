@@ -44,10 +44,9 @@ SELECT ce_edicao, nr_trabalho, 5000 + ce_edicao * 15 + nr_trabalho FROM tmp_auto
 
 -- A cobertura fica na autoria do próprio autor principal, com a inscrição dele na mesma edição.
 -- Os trabalhos múltiplos de 5 ficam sem cobertura. Cada autor cobre até 3 trabalhos; o limite da
--- edição é 2, então o terceiro entra num segundo comando e só ele gera a sobretaxa.
+-- edição é 2, então só o terceiro de cada inscrição gera a sobretaxa (fn_autoria_sobretaxa).
 CREATE LOCAL TEMPORARY TABLE tmp_cobertura AS
-SELECT ce_edicao, nr_trabalho, ce_autor, ce_inscricao,
-       ROW_NUMBER() OVER (PARTITION BY ce_inscricao ORDER BY nr_trabalho) AS k
+SELECT ce_edicao, nr_trabalho, ce_autor, ce_inscricao
   FROM tmp_autoria
  WHERE MOD(nr_trabalho, 5) <> 0;
 
@@ -64,23 +63,6 @@ UPDATE tbl_autoria
         WHERE c.ce_edicao = tbl_autoria.ce_edicao
           AND c.nr_trabalho = tbl_autoria.nr_trabalho
           AND c.ce_autor = tbl_autoria.ce_pessoa
-          AND c.k <= 2
- );
-
-UPDATE tbl_autoria
-   SET ce_inscricao_cobertura = (
-       SELECT c.ce_inscricao
-         FROM tmp_cobertura c
-        WHERE c.ce_edicao = tbl_autoria.ce_edicao
-          AND c.nr_trabalho = tbl_autoria.nr_trabalho
-          AND c.ce_autor = tbl_autoria.ce_pessoa
-   )
- WHERE EXISTS (
-       SELECT 1 FROM tmp_cobertura c
-        WHERE c.ce_edicao = tbl_autoria.ce_edicao
-          AND c.nr_trabalho = tbl_autoria.nr_trabalho
-          AND c.ce_autor = tbl_autoria.ce_pessoa
-          AND c.k > 2
  );
 
 DROP TABLE tmp_cobertura;

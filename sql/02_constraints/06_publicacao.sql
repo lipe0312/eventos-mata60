@@ -68,12 +68,17 @@ FOR EACH ROW EXECUTE FUNCTION fn_autoria_cobertura_unica();
 
 -- Trocar ou retirar uma cobertura que já gerou sobretaxa é recusado pela FK do item,
 -- por isso não há item de cobertura anterior a cancelar aqui.
+-- O trigger roda por linha, no fim do comando: num UPDATE de várias linhas, cada disparo já
+-- vê todas as coberturas. Por isso o cálculo é sobre a inscrição, não sobre a linha: os
+-- trabalhos cobertos que passam do limite e ainda não têm sobretaxa válida são cobrados,
+-- a começar pelo último em (ce_edicao, nr_trabalho). Os disparos seguintes do mesmo comando
+-- não acham mais nada a cobrar, e o resultado é o mesmo de vários UPDATEs de uma linha.
 CREATE FUNCTION fn_autoria_sobretaxa() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 DECLARE
     v_edicao  tbl_edicao_evento%ROWTYPE;
     v_status  varchar(25);
-    v_qtd     bigint;
+    v_falta   bigint;
     v_nr      smallint;
 BEGIN
     IF NEW.ce_inscricao_cobertura IS NULL
@@ -85,8 +90,17 @@ BEGIN
     IF v_edicao.nr_max_trabalhos_inscricao IS NULL THEN
         RETURN NULL;
     END IF;
-    SELECT COUNT(*) INTO v_qtd FROM tbl_autoria WHERE ce_inscricao_cobertura = NEW.ce_inscricao_cobertura;
-    IF v_qtd <= v_edicao.nr_max_trabalhos_inscricao THEN
+    -- Excedentes ainda sem cobrança: cobertos - limite - sobretaxas válidas da inscrição.
+    -- A linha da pessoa já foi travada por fn_autoria_cobertura, o que serializa a contagem.
+    SELECT COUNT(*) - v_edicao.nr_max_trabalhos_inscricao
+           - (SELECT COUNT(*) FROM tbl_item_financeiro f
+               WHERE f.ce_inscricao = NEW.ce_inscricao_cobertura
+                 AND f.tp_item = 'TAXA_PUBLICACAO'
+                 AND f.status_item = 'VALIDO')
+      INTO v_falta
+      FROM tbl_autoria
+     WHERE ce_inscricao_cobertura = NEW.ce_inscricao_cobertura;
+    IF v_falta <= 0 THEN
         RETURN NULL;
     END IF;
 
@@ -97,13 +111,25 @@ BEGIN
     IF v_status NOT IN ('INICIADA', 'AGUARDANDO_VALIDACAO', 'AGUARDANDO_PAGAMENTO') THEN
         RAISE EXCEPTION 'fn_autoria_sobretaxa: trabalho excedente exige inscrição ainda não paga';
     END IF;
-    SELECT COALESCE(MAX(nr_item), 0) + 1 INTO v_nr
+    SELECT COALESCE(MAX(nr_item), 0) INTO v_nr
       FROM tbl_item_financeiro WHERE ce_inscricao = NEW.ce_inscricao_cobertura;
     INSERT INTO tbl_item_financeiro
         (ce_inscricao, nr_item, ce_edicao_trabalho, nr_trabalho, tp_item, vl_item, status_item, dt_criacao)
-    VALUES
-        (NEW.ce_inscricao_cobertura, v_nr, NEW.ce_edicao, NEW.nr_trabalho, 'TAXA_PUBLICACAO',
-         v_edicao.vl_taxa_trabalho_extra, 'VALIDO', LOCALTIMESTAMP);
+    SELECT NEW.ce_inscricao_cobertura,
+           CAST(v_nr + ROW_NUMBER() OVER (ORDER BY x.ce_edicao, x.nr_trabalho) AS smallint),
+           x.ce_edicao, x.nr_trabalho, 'TAXA_PUBLICACAO',
+           v_edicao.vl_taxa_trabalho_extra, 'VALIDO', LOCALTIMESTAMP
+      FROM (SELECT a.ce_edicao, a.nr_trabalho,
+                   ROW_NUMBER() OVER (ORDER BY a.ce_edicao DESC, a.nr_trabalho DESC) AS k
+              FROM tbl_autoria a
+             WHERE a.ce_inscricao_cobertura = NEW.ce_inscricao_cobertura
+               AND NOT EXISTS (
+                   SELECT 1 FROM tbl_item_financeiro f
+                    WHERE f.ce_inscricao = a.ce_inscricao_cobertura
+                      AND f.ce_edicao_trabalho = a.ce_edicao
+                      AND f.nr_trabalho = a.nr_trabalho
+                      AND f.status_item = 'VALIDO')) x
+     WHERE x.k <= v_falta;
     RETURN NULL;
 END;
 $$;
