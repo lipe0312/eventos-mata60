@@ -1,7 +1,7 @@
 -- Q48 · Avançada
 -- Requisito(s): RF30, RE8
 -- Pergunta: Quanto histórico financeiro há por edição, separando as pessoas anonimizadas das demais, e alguma anonimizada guarda dado pessoal residual?
--- Justificativa: o RE8 anonimiza a pessoa sem perder os dados financeiros e o RF30 limita os dados pessoais guardados; a consulta mostra pagamentos e itens preservados nos dois grupos.
+-- Justificativa: o RE8 anonimiza a pessoa sem perder os dados financeiros e o RF30 limita os dados pessoais guardados; a consulta mostra pagamentos e itens preservados nos dois grupos. A carga sintética não tem pessoa anonimizada, por isso o grupo das anonimizadas sai zerado; a consulta já atende o caso quando ele ocorrer.
 -- Tabelas: tbl_pessoa, tbl_inscricao, tbl_pagamento, tbl_item_financeiro, tbl_edicao_evento, tbl_evento
 -- Recursos: SUBCONSULTA, JOIN, GROUP BY, COUNT
 SET SCHEMA 'eventos';

@@ -10,7 +10,7 @@ SELECT ev.sg_evento,
        ed.ano_edicao,
        c.nm_categoria AS nm_categoria_atual,
        COALESCE(x.nr_inscricoes, 0) AS nr_inscricoes,
-       COALESCE(x.nr_inscricoes_com_troca, 0) AS nr_inscricoes_com_troca,
+       COALESCE(x.nr_inscricoes_com_substituicao, 0) AS nr_inscricoes_com_substituicao,
        COALESCE(x.nr_itens_substituidos, 0) AS nr_itens_substituidos,
        COALESCE(x.vl_historico, 0) AS vl_historico
 FROM tbl_categoria_inscricao c
@@ -19,7 +19,7 @@ JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento
 LEFT JOIN (SELECT i.ce_edicao,
                   i.nr_categoria,
                   COUNT(*) AS nr_inscricoes,
-                  COUNT(it.ce_inscricao) AS nr_inscricoes_com_troca,
+                  COUNT(it.ce_inscricao) AS nr_inscricoes_com_substituicao,
                   CAST(SUM(COALESCE(it.nr_itens, 0)) AS bigint) AS nr_itens_substituidos,
                   SUM(it.vl_historico) AS vl_historico
            FROM tbl_inscricao i

@@ -15,8 +15,9 @@ FROM (SELECT ed.ce_evento,
              ed.ano_edicao,
              CASE
                  WHEN ed.ind_exige_credenciamento AND i.dt_credenciamento IS NULL THEN 'NAO_APTO: SEM CREDENCIAMENTO'
-                 WHEN ed.pc_frequencia_minima IS NOT NULL AND fr.nr_confirmadas > 0
-                      AND 100.0 * fr.nr_presencas / fr.nr_confirmadas < ed.pc_frequencia_minima THEN 'NAO_APTO: FREQUENCIA BAIXA'
+                 WHEN ed.pc_frequencia_minima IS NOT NULL AND COALESCE(fr.nr_confirmadas, 0) = 0 THEN 'NAO_APTO: SEM ATIVIDADE CONFIRMADA'
+                 WHEN ed.pc_frequencia_minima IS NOT NULL
+                      AND fr.nr_presencas * 100 < ed.pc_frequencia_minima * fr.nr_confirmadas THEN 'NAO_APTO: FREQUENCIA BAIXA'
                  ELSE 'APTO'
              END AS ds_motivo,
              COUNT(*) AS nr_participantes
@@ -34,8 +35,9 @@ FROM (SELECT ed.ce_evento,
                ed.ano_edicao,
                CASE
                    WHEN ed.ind_exige_credenciamento AND i.dt_credenciamento IS NULL THEN 'NAO_APTO: SEM CREDENCIAMENTO'
-                   WHEN ed.pc_frequencia_minima IS NOT NULL AND fr.nr_confirmadas > 0
-                        AND 100.0 * fr.nr_presencas / fr.nr_confirmadas < ed.pc_frequencia_minima THEN 'NAO_APTO: FREQUENCIA BAIXA'
+                   WHEN ed.pc_frequencia_minima IS NOT NULL AND COALESCE(fr.nr_confirmadas, 0) = 0 THEN 'NAO_APTO: SEM ATIVIDADE CONFIRMADA'
+                   WHEN ed.pc_frequencia_minima IS NOT NULL
+                        AND fr.nr_presencas * 100 < ed.pc_frequencia_minima * fr.nr_confirmadas THEN 'NAO_APTO: FREQUENCIA BAIXA'
                    ELSE 'APTO'
                END) x
 JOIN tbl_evento ev ON ev.cp_id_evento = x.ce_evento

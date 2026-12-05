@@ -11,12 +11,12 @@ SELECT ev.sg_evento,
        f.nr_faixa,
        f.nm_faixa,
        x.nr_inscricoes,
-       x.nr_divergentes,
+       x.nr_inscricoes_divergentes,
        x.vl_diferenca_total
 FROM (SELECT i.ce_edicao,
              i.nr_faixa,
              COUNT(*) AS nr_inscricoes,
-             SUM(CASE WHEN it.vl_item_inscricao <> pr.vl_inscricao THEN 1 ELSE 0 END) AS nr_divergentes,
+             SUM(CASE WHEN it.vl_item_inscricao <> pr.vl_inscricao THEN 1 ELSE 0 END) AS nr_inscricoes_divergentes,
              SUM(it.vl_item_inscricao - pr.vl_inscricao) AS vl_diferenca_total
       FROM (SELECT ce_inscricao, SUM(vl_item) AS vl_item_inscricao
             FROM tbl_item_financeiro

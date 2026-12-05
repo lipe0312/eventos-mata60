@@ -1,7 +1,7 @@
 -- Q46 · Avançada
 -- Requisito(s): RF10, RE17, RF2, RF28
--- Pergunta: Há seleções em atividade de categoria não permitida, ou de edição que não é a da inscrição nem agregada a ela?
--- Justificativa: o RF10 e o RE17 restringem atividades a categorias e o RF2 só permite atividades da própria edição ou de uma agregada; são regras entre linhas (RF28) que a consulta confere nos dados.
+-- Pergunta: Há seleções em atividade de edição que não é a da inscrição nem agregada a ela, e quantas seleções estão fora da restrição de categoria vigente da atividade, contando as feitas antes da restrição?
+-- Justificativa: o RF10 e o RE17 restringem atividades a categorias e o RF2 só permite atividades da própria edição ou de uma agregada; são regras entre linhas (RF28) que a consulta confere nos dados. A categoria é comparada pela chave completa (edição, número), como no trigger da seleção, e frente à restrição vigente hoje. A coluna nr_fora_restricao_vigente não mede violação: inclui as seleções feitas antes de a restrição existir, que continuam válidas pela regra adotada no E13-I1 (restrição nova vale só para seleções futuras); uma seleção nova fora da restrição é recusada pelo trigger.
 -- Tabelas: tbl_inscricao_atividade, tbl_inscricao, tbl_atividade, tbl_restricao_atividade, tbl_edicao_evento, tbl_evento
 -- Recursos: SUBCONSULTA, JOIN, GROUP BY, COUNT
 SET SCHEMA 'eventos';
@@ -20,8 +20,9 @@ SELECT ev.sg_evento,
                                  FROM tbl_restricao_atividade r
                                  WHERE r.ce_edicao = a.ce_edicao
                                    AND r.nr_atividade = a.nr_atividade
+                                   AND r.ce_edicao = i.ce_edicao
                                    AND r.nr_categoria = i.nr_categoria)
-                THEN 1 ELSE 0 END) AS nr_categoria_nao_permitida
+                THEN 1 ELSE 0 END) AS nr_fora_restricao_vigente
 FROM tbl_inscricao_atividade ia
 JOIN tbl_inscricao i ON i.cp_id_inscricao = ia.ce_inscricao
 JOIN tbl_atividade a ON a.ce_edicao = ia.ce_edicao_atividade

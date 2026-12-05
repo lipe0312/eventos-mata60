@@ -1,7 +1,7 @@
 -- Q45 · Avançada
 -- Requisito(s): RF19, RF12
 -- Pergunta: Os trabalhos que excedem o limite por inscrição têm a taxa de publicação lançada como item?
--- Justificativa: o RF19 cobra taxa por trabalho além do limite da edição e o RF12 exige que essa taxa apareça como item; a consulta concilia excedentes e itens TAXA_PUBLICACAO válidos.
+-- Justificativa: o RF19 cobra taxa por trabalho além do limite da edição e o RF12 exige que essa taxa apareça como item; a consulta concilia excedentes e itens TAXA_PUBLICACAO válidos. Só entram coberturas de inscrição não cancelada nem expirada: nessas inscrições os itens já foram cancelados e a cobertura ficou só como histórico.
 -- Tabelas: tbl_autoria, tbl_inscricao, tbl_edicao_evento, tbl_item_financeiro, tbl_evento
 -- Recursos: SUBCONSULTA, JOIN, GROUP BY, COUNT
 SET SCHEMA 'eventos';
@@ -37,7 +37,8 @@ FROM (SELECT ev.sg_evento,
                  WHERE tp_item = 'TAXA_PUBLICACAO'
                    AND status_item = 'VALIDO'
                  GROUP BY ce_inscricao) tx ON tx.ce_inscricao = i.cp_id_inscricao
-      WHERE ed.nr_max_trabalhos_inscricao IS NOT NULL) x
+      WHERE ed.nr_max_trabalhos_inscricao IS NOT NULL
+        AND i.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')) x
 GROUP BY x.sg_evento, x.ano_edicao, x.nr_max_trabalhos_inscricao,
          CASE
              WHEN x.nr_excedentes = x.nr_taxas THEN 'CONFORME'

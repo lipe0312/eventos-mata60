@@ -13,7 +13,7 @@ SELECT ev.sg_evento,
        a.nm_atividade,
        a.nr_capacidade,
        n.nr_expiradas,
-       COALESCE(r.nr_reaproveitadas, 0) AS nr_reaproveitadas
+       COALESCE(r.nr_expiradas_com_selecao_posterior, 0) AS nr_expiradas_com_selecao_posterior
 FROM (SELECT ce_edicao_atividade,
              nr_atividade,
              COUNT(*) AS nr_expiradas
@@ -22,7 +22,7 @@ FROM (SELECT ce_edicao_atividade,
       GROUP BY ce_edicao_atividade, nr_atividade) n
 LEFT JOIN (SELECT ia.ce_edicao_atividade,
                   ia.nr_atividade,
-                  COUNT(*) AS nr_reaproveitadas
+                  COUNT(*) AS nr_expiradas_com_selecao_posterior
            FROM tbl_inscricao_atividade ia
            WHERE ia.status_inscricao_atividade = 'EXPIRADA'
              AND EXISTS (SELECT 1

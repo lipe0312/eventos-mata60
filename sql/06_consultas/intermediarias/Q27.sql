@@ -1,7 +1,7 @@
 -- Q27 · Intermediária
 -- Requisito(s): RF2, RE3
 -- Pergunta: Para cada par edição agregadora e edição agregada, quantas atividades a agregada oferece e quantas seleções ativas vieram de inscritos da agregadora?
--- Justificativa: o RF2 liga edições co-localizadas e o RE3 libera as atividades das agregadas a quem se inscreve na agregadora; a consulta mede esse uso, inclusive quando ele é zero.
+-- Justificativa: o RF2 liga edições co-localizadas e o RE3 libera as atividades das agregadas a quem se inscreve na agregadora; a consulta mede esse uso, inclusive quando ele é zero. A carga sintética não tem seleção de inscrito da agregadora em atividade da agregada, por isso essa contagem sai zero; a consulta já atende o caso quando ele ocorrer.
 -- Tabelas: tbl_edicao_evento, tbl_evento, tbl_atividade, tbl_inscricao_atividade, tbl_inscricao
 -- Recursos: JOIN, GROUP BY, COUNT
 SET SCHEMA 'eventos';

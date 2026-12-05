@@ -27,13 +27,15 @@ FROM (SELECT ce_beneficio,
       FROM tbl_inscricao
       WHERE dt_uso_beneficio IS NOT NULL
         AND ce_beneficio IS NOT NULL
+        AND status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
       GROUP BY ce_beneficio, ce_edicao) u
 JOIN tbl_beneficio b ON b.cp_id_beneficio = u.ce_beneficio
 LEFT JOIN (SELECT i2.ce_beneficio,
                   COUNT(*) AS nr_uso_periodo
            FROM tbl_inscricao i2
            JOIN tbl_beneficio b2 ON b2.cp_id_beneficio = i2.ce_beneficio
-           WHERE CAST(i2.dt_uso_beneficio AS date) BETWEEN b2.dt_inicio_vigencia AND b2.dt_fim_vigencia
+           WHERE i2.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
+             AND CAST(i2.dt_uso_beneficio AS date) BETWEEN b2.dt_inicio_vigencia AND b2.dt_fim_vigencia
            GROUP BY i2.ce_beneficio) pe ON pe.ce_beneficio = b.cp_id_beneficio
 JOIN tbl_instituicao ins ON ins.cp_id_instituicao = b.ce_instituicao
 JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = u.ce_edicao

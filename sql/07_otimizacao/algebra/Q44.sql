@@ -1,9 +1,9 @@
 -- Q44 · Avançada · Plano 1 (álgebra relacional)
 -- Original: sql/06_consultas/avancadas/Q44.sql
--- Técnicas: subconsulta correlacionada por junção; seleção antecipada; reordenação de junções
--- Explicação: o "último estorno da inscrição" deixa de ser um MAX correlacionado no WHERE (que fazia
--- o otimizador estimar 1 linha e escolher laço aninhado com varredura da inscrição) e vira uma tabela
--- derivada agrupada por inscrição, unida pela chave do pagamento. O evento entra depois do agrupamento.
+-- Técnicas: seleção antecipada; projeção antecipada; agregação antecipada; reordenação de junções
+-- Explicação: a seleção dos pagamentos estornados e a projeção das quatro colunas usadas são feitas
+-- numa tabela derivada antes da junção com a inscrição e a edição; a contagem por edição e situação
+-- é feita antes de juntar o evento, que só fornece a sigla, e o agrupamento usa a chave da edição.
 SET SCHEMA 'eventos';
 
 SELECT ev.sg_evento,
@@ -40,12 +40,12 @@ FROM (SELECT y.ce_evento,
                        ELSE 0
                    END AS vl_esperado
             FROM (SELECT ce_inscricao,
-                         MAX(cp_id_pagamento) AS cp_id_pagamento
+                         vl_pagamento,
+                         vl_reembolso,
+                         dt_reembolso
                   FROM tbl_pagamento
-                  WHERE status_pagamento = 'ESTORNADO'
-                  GROUP BY ce_inscricao) u
-            JOIN tbl_pagamento pg ON pg.cp_id_pagamento = u.cp_id_pagamento
-            JOIN tbl_inscricao i ON i.cp_id_inscricao = u.ce_inscricao
+                  WHERE status_pagamento = 'ESTORNADO') pg
+            JOIN tbl_inscricao i ON i.cp_id_inscricao = pg.ce_inscricao
             JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = i.ce_edicao) y
       GROUP BY y.ce_evento,
                y.ano_edicao,

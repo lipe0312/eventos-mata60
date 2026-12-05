@@ -510,7 +510,7 @@ WITH original AS (
            ed.ano_edicao,
            c.nm_categoria AS nm_categoria_atual,
            COUNT(DISTINCT i.cp_id_inscricao) AS nr_inscricoes,
-           COUNT(DISTINCT it.ce_inscricao) AS nr_inscricoes_com_troca,
+           COUNT(DISTINCT it.ce_inscricao) AS nr_inscricoes_com_substituicao,
            COUNT(it.nr_item) AS nr_itens_substituidos,
            COALESCE(SUM(it.vl_item), 0) AS vl_historico
     FROM tbl_categoria_inscricao c
@@ -527,7 +527,7 @@ WITH original AS (
            ed.ano_edicao,
            c.nm_categoria AS nm_categoria_atual,
            COALESCE(x.nr_inscricoes, 0) AS nr_inscricoes,
-           COALESCE(x.nr_inscricoes_com_troca, 0) AS nr_inscricoes_com_troca,
+           COALESCE(x.nr_inscricoes_com_substituicao, 0) AS nr_inscricoes_com_substituicao,
            COALESCE(x.nr_itens_substituidos, 0) AS nr_itens_substituidos,
            COALESCE(x.vl_historico, 0) AS vl_historico
     FROM tbl_categoria_inscricao c
@@ -536,7 +536,7 @@ WITH original AS (
     LEFT JOIN (SELECT i.ce_edicao,
                       i.nr_categoria,
                       COUNT(*) AS nr_inscricoes,
-                      COUNT(it.ce_inscricao) AS nr_inscricoes_com_troca,
+                      COUNT(it.ce_inscricao) AS nr_inscricoes_com_substituicao,
                       CAST(SUM(COALESCE(it.nr_itens, 0)) AS bigint) AS nr_itens_substituidos,
                       SUM(it.vl_historico) AS vl_historico
                FROM tbl_inscricao i
@@ -700,8 +700,9 @@ WITH original AS (
            ed.ano_edicao,
            CASE
                WHEN ed.ind_exige_credenciamento AND i.dt_credenciamento IS NULL THEN 'NAO_APTO: SEM CREDENCIAMENTO'
-               WHEN ed.pc_frequencia_minima IS NOT NULL AND fr.nr_confirmadas > 0
-                    AND 100.0 * fr.nr_presencas / fr.nr_confirmadas < ed.pc_frequencia_minima THEN 'NAO_APTO: FREQUENCIA BAIXA'
+               WHEN ed.pc_frequencia_minima IS NOT NULL AND COALESCE(fr.nr_confirmadas, 0) = 0 THEN 'NAO_APTO: SEM ATIVIDADE CONFIRMADA'
+               WHEN ed.pc_frequencia_minima IS NOT NULL
+                    AND fr.nr_presencas * 100 < ed.pc_frequencia_minima * fr.nr_confirmadas THEN 'NAO_APTO: FREQUENCIA BAIXA'
                ELSE 'APTO'
            END AS ds_motivo,
            COUNT(*) AS nr_participantes
@@ -718,8 +719,9 @@ WITH original AS (
     GROUP BY ev.sg_evento, ed.ano_edicao,
              CASE
                  WHEN ed.ind_exige_credenciamento AND i.dt_credenciamento IS NULL THEN 'NAO_APTO: SEM CREDENCIAMENTO'
-                 WHEN ed.pc_frequencia_minima IS NOT NULL AND fr.nr_confirmadas > 0
-                      AND 100.0 * fr.nr_presencas / fr.nr_confirmadas < ed.pc_frequencia_minima THEN 'NAO_APTO: FREQUENCIA BAIXA'
+                 WHEN ed.pc_frequencia_minima IS NOT NULL AND COALESCE(fr.nr_confirmadas, 0) = 0 THEN 'NAO_APTO: SEM ATIVIDADE CONFIRMADA'
+                 WHEN ed.pc_frequencia_minima IS NOT NULL
+                      AND fr.nr_presencas * 100 < ed.pc_frequencia_minima * fr.nr_confirmadas THEN 'NAO_APTO: FREQUENCIA BAIXA'
                  ELSE 'APTO'
              END
 ), reescrita AS (
@@ -733,8 +735,9 @@ WITH original AS (
                  ed.ano_edicao,
                  CASE
                      WHEN ed.ind_exige_credenciamento AND i.dt_credenciamento IS NULL THEN 'NAO_APTO: SEM CREDENCIAMENTO'
-                     WHEN ed.pc_frequencia_minima IS NOT NULL AND fr.nr_confirmadas > 0
-                          AND 100.0 * fr.nr_presencas / fr.nr_confirmadas < ed.pc_frequencia_minima THEN 'NAO_APTO: FREQUENCIA BAIXA'
+                     WHEN ed.pc_frequencia_minima IS NOT NULL AND COALESCE(fr.nr_confirmadas, 0) = 0 THEN 'NAO_APTO: SEM ATIVIDADE CONFIRMADA'
+                     WHEN ed.pc_frequencia_minima IS NOT NULL
+                          AND fr.nr_presencas * 100 < ed.pc_frequencia_minima * fr.nr_confirmadas THEN 'NAO_APTO: FREQUENCIA BAIXA'
                      ELSE 'APTO'
                  END AS ds_motivo,
                  COUNT(*) AS nr_participantes
@@ -752,8 +755,9 @@ WITH original AS (
                    ed.ano_edicao,
                    CASE
                        WHEN ed.ind_exige_credenciamento AND i.dt_credenciamento IS NULL THEN 'NAO_APTO: SEM CREDENCIAMENTO'
-                       WHEN ed.pc_frequencia_minima IS NOT NULL AND fr.nr_confirmadas > 0
-                            AND 100.0 * fr.nr_presencas / fr.nr_confirmadas < ed.pc_frequencia_minima THEN 'NAO_APTO: FREQUENCIA BAIXA'
+                       WHEN ed.pc_frequencia_minima IS NOT NULL AND COALESCE(fr.nr_confirmadas, 0) = 0 THEN 'NAO_APTO: SEM ATIVIDADE CONFIRMADA'
+                       WHEN ed.pc_frequencia_minima IS NOT NULL
+                            AND fr.nr_presencas * 100 < ed.pc_frequencia_minima * fr.nr_confirmadas THEN 'NAO_APTO: FREQUENCIA BAIXA'
                        ELSE 'APTO'
                    END) x
     JOIN tbl_evento ev ON ev.cp_id_evento = x.ce_evento
@@ -778,6 +782,7 @@ WITH original AS (
            (SELECT COUNT(*)
             FROM tbl_inscricao i2
             WHERE i2.ce_beneficio = b.cp_id_beneficio
+              AND i2.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
               AND CAST(i2.dt_uso_beneficio AS date) BETWEEN b.dt_inicio_vigencia AND b.dt_fim_vigencia) AS nr_uso_periodo,
            b.nr_limite_periodo,
            CASE
@@ -785,6 +790,7 @@ WITH original AS (
                WHEN (SELECT COUNT(*)
                      FROM tbl_inscricao i2
                      WHERE i2.ce_beneficio = b.cp_id_beneficio
+                       AND i2.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
                        AND CAST(i2.dt_uso_beneficio AS date) BETWEEN b.dt_inicio_vigencia AND b.dt_fim_vigencia)
                     > b.nr_limite_periodo THEN 'S'
                ELSE 'N'
@@ -795,6 +801,7 @@ WITH original AS (
     JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = i.ce_edicao
     JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento
     WHERE i.dt_uso_beneficio IS NOT NULL
+      AND i.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
     GROUP BY ins.sg_instituicao, b.cp_id_beneficio, b.tp_beneficio, b.nr_limite_por_edicao, b.nr_limite_periodo,
              b.dt_inicio_vigencia, b.dt_fim_vigencia, ev.sg_evento, ed.ano_edicao
 ), reescrita AS (
@@ -819,13 +826,15 @@ WITH original AS (
           FROM tbl_inscricao
           WHERE dt_uso_beneficio IS NOT NULL
             AND ce_beneficio IS NOT NULL
+            AND status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
           GROUP BY ce_beneficio, ce_edicao) u
     JOIN tbl_beneficio b ON b.cp_id_beneficio = u.ce_beneficio
     LEFT JOIN (SELECT i2.ce_beneficio,
                       COUNT(*) AS nr_uso_periodo
                FROM tbl_inscricao i2
                JOIN tbl_beneficio b2 ON b2.cp_id_beneficio = i2.ce_beneficio
-               WHERE CAST(i2.dt_uso_beneficio AS date) BETWEEN b2.dt_inicio_vigencia AND b2.dt_fim_vigencia
+               WHERE i2.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
+                 AND CAST(i2.dt_uso_beneficio AS date) BETWEEN b2.dt_inicio_vigencia AND b2.dt_fim_vigencia
                GROUP BY i2.ce_beneficio) pe ON pe.ce_beneficio = b.cp_id_beneficio
     JOIN tbl_instituicao ins ON ins.cp_id_instituicao = b.ce_instituicao
     JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = u.ce_edicao
@@ -926,7 +935,7 @@ WITH original AS (
                                  WHERE i2.ce_pessoa = i.ce_pessoa
                                    AND i2.ce_edicao = i.ce_edicao
                                    AND i2.dt_inscricao > i.dt_inscricao)
-                    THEN 1 ELSE 0 END) AS nr_reinscritas
+                    THEN 1 ELSE 0 END) AS nr_expiradas_reinscritas
     FROM tbl_inscricao i
     JOIN tbl_faixa_inscricao f ON f.ce_edicao = i.ce_edicao
                               AND f.nr_faixa = i.nr_faixa
@@ -942,7 +951,7 @@ WITH original AS (
            n.nr_inscricoes,
            n.nr_expiradas,
            CAST(100.0 * n.nr_expiradas / n.nr_inscricoes AS numeric(5,2)) AS pc_expiracao,
-           COALESCE(r.nr_reinscritas, 0) AS nr_reinscritas
+           COALESCE(r.nr_expiradas_reinscritas, 0) AS nr_expiradas_reinscritas
     FROM (SELECT ce_edicao,
                  nr_faixa,
                  COUNT(*) AS nr_inscricoes,
@@ -951,7 +960,7 @@ WITH original AS (
           GROUP BY ce_edicao, nr_faixa) n
     LEFT JOIN (SELECT e.ce_edicao,
                       e.nr_faixa,
-                      COUNT(*) AS nr_reinscritas
+                      COUNT(*) AS nr_expiradas_reinscritas
                FROM tbl_inscricao e
                WHERE e.status_inscricao = 'EXPIRADA'
                  AND EXISTS (SELECT 1
@@ -988,7 +997,7 @@ WITH original AS (
                                    AND ia2.nr_atividade = ia.nr_atividade
                                    AND ia2.dt_inclusao > COALESCE(ia.dt_expira_reserva, ia.dt_inclusao)
                                    AND ia2.status_inscricao_atividade IN ('RESERVADA', 'CONFIRMADA'))
-                    THEN 1 ELSE 0 END) AS nr_reaproveitadas
+                    THEN 1 ELSE 0 END) AS nr_expiradas_com_selecao_posterior
     FROM tbl_inscricao_atividade ia
     JOIN tbl_atividade a ON a.ce_edicao = ia.ce_edicao_atividade
                         AND a.nr_atividade = ia.nr_atividade
@@ -1004,7 +1013,7 @@ WITH original AS (
            a.nm_atividade,
            a.nr_capacidade,
            n.nr_expiradas,
-           COALESCE(r.nr_reaproveitadas, 0) AS nr_reaproveitadas
+           COALESCE(r.nr_expiradas_com_selecao_posterior, 0) AS nr_expiradas_com_selecao_posterior
     FROM (SELECT ce_edicao_atividade,
                  nr_atividade,
                  COUNT(*) AS nr_expiradas
@@ -1013,7 +1022,7 @@ WITH original AS (
           GROUP BY ce_edicao_atividade, nr_atividade) n
     LEFT JOIN (SELECT ia.ce_edicao_atividade,
                       ia.nr_atividade,
-                      COUNT(*) AS nr_reaproveitadas
+                      COUNT(*) AS nr_expiradas_com_selecao_posterior
                FROM tbl_inscricao_atividade ia
                WHERE ia.status_inscricao_atividade = 'EXPIRADA'
                  AND EXISTS (SELECT 1
@@ -1067,11 +1076,7 @@ WITH original AS (
           JOIN tbl_inscricao i ON i.cp_id_inscricao = pg.ce_inscricao
           JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = i.ce_edicao
           JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento
-          WHERE pg.status_pagamento = 'ESTORNADO'
-            AND pg.cp_id_pagamento = (SELECT MAX(p2.cp_id_pagamento)
-                                      FROM tbl_pagamento p2
-                                      WHERE p2.ce_inscricao = pg.ce_inscricao
-                                        AND p2.status_pagamento = 'ESTORNADO')) x
+          WHERE pg.status_pagamento = 'ESTORNADO') x
     GROUP BY x.sg_evento, x.ano_edicao, x.pc_reembolso, x.nr_dias_limite_reembolso,
              CASE
                  WHEN x.vl_reembolso = x.vl_esperado THEN 'CONFORME'
@@ -1114,12 +1119,12 @@ WITH original AS (
                            ELSE 0
                        END AS vl_esperado
                 FROM (SELECT ce_inscricao,
-                             MAX(cp_id_pagamento) AS cp_id_pagamento
+                             vl_pagamento,
+                             vl_reembolso,
+                             dt_reembolso
                       FROM tbl_pagamento
-                      WHERE status_pagamento = 'ESTORNADO'
-                      GROUP BY ce_inscricao) u
-                JOIN tbl_pagamento pg ON pg.cp_id_pagamento = u.cp_id_pagamento
-                JOIN tbl_inscricao i ON i.cp_id_inscricao = u.ce_inscricao
+                      WHERE status_pagamento = 'ESTORNADO') pg
+                JOIN tbl_inscricao i ON i.cp_id_inscricao = pg.ce_inscricao
                 JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = i.ce_edicao) y
           GROUP BY y.ce_evento,
                    y.ano_edicao,
@@ -1231,7 +1236,7 @@ WITH original AS (
            f.nr_faixa,
            f.nm_faixa,
            COUNT(*) AS nr_inscricoes,
-           SUM(CASE WHEN it.vl_item_inscricao <> pr.vl_inscricao THEN 1 ELSE 0 END) AS nr_divergentes,
+           SUM(CASE WHEN it.vl_item_inscricao <> pr.vl_inscricao THEN 1 ELSE 0 END) AS nr_inscricoes_divergentes,
            SUM(it.vl_item_inscricao - pr.vl_inscricao) AS vl_diferenca_total
     FROM (SELECT ce_inscricao, SUM(vl_item) AS vl_item_inscricao
           FROM tbl_item_financeiro
@@ -1255,12 +1260,12 @@ WITH original AS (
            f.nr_faixa,
            f.nm_faixa,
            x.nr_inscricoes,
-           x.nr_divergentes,
+           x.nr_inscricoes_divergentes,
            x.vl_diferenca_total
     FROM (SELECT i.ce_edicao,
                  i.nr_faixa,
                  COUNT(*) AS nr_inscricoes,
-                 SUM(CASE WHEN it.vl_item_inscricao <> pr.vl_inscricao THEN 1 ELSE 0 END) AS nr_divergentes,
+                 SUM(CASE WHEN it.vl_item_inscricao <> pr.vl_inscricao THEN 1 ELSE 0 END) AS nr_inscricoes_divergentes,
                  SUM(it.vl_item_inscricao - pr.vl_inscricao) AS vl_diferenca_total
           FROM (SELECT ce_inscricao, SUM(vl_item) AS vl_item_inscricao
                 FROM tbl_item_financeiro

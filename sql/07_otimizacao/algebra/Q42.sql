@@ -14,7 +14,7 @@ SELECT ev.sg_evento,
        n.nr_inscricoes,
        n.nr_expiradas,
        CAST(100.0 * n.nr_expiradas / n.nr_inscricoes AS numeric(5,2)) AS pc_expiracao,
-       COALESCE(r.nr_reinscritas, 0) AS nr_reinscritas
+       COALESCE(r.nr_expiradas_reinscritas, 0) AS nr_expiradas_reinscritas
 FROM (SELECT ce_edicao,
              nr_faixa,
              COUNT(*) AS nr_inscricoes,
@@ -23,7 +23,7 @@ FROM (SELECT ce_edicao,
       GROUP BY ce_edicao, nr_faixa) n
 LEFT JOIN (SELECT e.ce_edicao,
                   e.nr_faixa,
-                  COUNT(*) AS nr_reinscritas
+                  COUNT(*) AS nr_expiradas_reinscritas
            FROM tbl_inscricao e
            WHERE e.status_inscricao = 'EXPIRADA'
              AND EXISTS (SELECT 1
