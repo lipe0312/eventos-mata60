@@ -138,7 +138,7 @@ N = \gamma_{\mathit{edicao},\,\mathit{faixa};\;\mathrm{COUNT}(*),\;\mathrm{SUM}(
 R = \gamma_{\mathit{edicao},\,\mathit{faixa};\;\mathrm{COUNT}(*)}\big(\sigma_{\mathit{status}=\mbox{'EXPIRADA'}}(I) \semij_\theta I_2\big)
 \]
 \[
-\pi_L\big(((N \ljoin R) \bowtie F) \bowtie D \bowtie E\big)
+\pi_{L,\;\mathrm{COALESCE}(\mathit{nr\_reinscritas},\,0)}\big(((N \ljoin R) \bowtie F) \bowtie D \bowtie E\big)
 \]
 
 \begin{lstlisting}

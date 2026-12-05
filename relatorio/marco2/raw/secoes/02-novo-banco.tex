@@ -103,11 +103,16 @@ As decisões do grupo também têm teste. A validade calculada na visão é igua
 \end{figure}
 \end{landscape}
 
-\begin{landscape}
 \begin{figure}[p]
 \centering
-\includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio,trim=34 34 171 34,clip]{logico-macro2}
-\caption{Modelo lógico do Marco 2: colunas compartilhadas por duas chaves estrangeiras aparecem uma vez; as notas indicam as FKs compostas e as UNIQUE de destino}
+\includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio,trim=34 34 442 30,clip]{logico-macro2}
+\caption[Modelo lógico do Marco 2, metade esquerda]{Modelo lógico do Marco 2, metade esquerda. As duas metades se sobrepõem numa faixa central, para que toda tabela apareça inteira em pelo menos uma delas. Colunas compartilhadas por duas chaves estrangeiras aparecem uma vez; as notas indicam as FKs compostas e as UNIQUE de destino. O brModelo só oferece alguns tipos e força INT em coluna de chave primária: por isso \texttt{tp\_papel} (Organiza) aparece como INT, com a nota do tipo real, \texttt{varchar(20)}, e FLOAT, INT e DATETIME correspondem a \texttt{numeric}, \texttt{bigint} ou \texttt{smallint} e \texttt{timestamp} na DDL}
 \label{fig:logico-macro2}
 \end{figure}
-\end{landscape}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio,trim=290 34 174 30,clip]{logico-macro2}
+\caption{Modelo lógico do Marco 2, metade direita (continuação da Figura~\ref{fig:logico-macro2})}
+\label{fig:logico-macro2-b}
+\end{figure}
