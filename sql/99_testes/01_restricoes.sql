@@ -91,60 +91,75 @@ SELECT pg_temp.fn_espera_erro('RF1 edição terminando antes de começar',
 $q$UPDATE tbl_edicao_evento SET dt_fim_evento = dt_inicio_evento - 1
     WHERE cp_id_edicao = (SELECT edicao_2026 FROM tmp_ref)$q$, 'ck_edicao_evento_datas');
 
+-- A política congelada (D2) recusa antes do CHECK numa edição já aberta; por isso a edição
+-- do teste ainda não abriu as inscrições.
 SELECT pg_temp.fn_espera_erro('RF2 edição agregando a si mesma',
-$q$UPDATE tbl_edicao_evento SET ce_edicao_agregadora = cp_id_edicao
-    WHERE cp_id_edicao = (SELECT edicao_2026 FROM tmp_ref)$q$, 'ck_edicao_evento_agregadora');
+$q$INSERT INTO tbl_edicao_evento (ce_evento, ano_edicao, dt_inicio_evento, dt_fim_evento, dt_inicio_inscricao,
+       dt_fim_inscricao, modalidade_evento, cidade_evento, pais_evento, nr_dias_reserva, nr_dias_limite_reembolso,
+       pc_reembolso, ind_exige_credenciamento)
+   SELECT ce_evento, 2027, DATE '2027-11-10', DATE '2027-11-12', TIMESTAMP '2027-03-01 00:00:00',
+          TIMESTAMP '2027-10-31 23:59:59', modalidade_evento, cidade_evento, pais_evento, nr_dias_reserva,
+          nr_dias_limite_reembolso, pc_reembolso, ind_exige_credenciamento
+     FROM tbl_edicao_evento WHERE cp_id_edicao = (SELECT edicao_2026 FROM tmp_ref);
+   UPDATE tbl_edicao_evento SET ce_edicao_agregadora = cp_id_edicao
+    WHERE ano_edicao = 2027
+      AND ce_evento = (SELECT ce_evento FROM tbl_edicao_evento WHERE cp_id_edicao = (SELECT edicao_2026 FROM tmp_ref))$q$,
+'ck_edicao_evento_agregadora');
 
 SELECT pg_temp.fn_espera_erro('RF2 agregadora não pode ser agregada',
 $q$UPDATE tbl_edicao_evento SET ce_edicao_agregadora = (SELECT edicao_2026 FROM tmp_ref)
     WHERE cp_id_edicao = (SELECT edicao_agregadora FROM tmp_ref)$q$, 'fn_edicao_agregacao');
 
 SELECT pg_temp.fn_espera_erro('RF5 categoria repetida na edição',
-$q$INSERT INTO tbl_categoria_inscricao (ce_edicao, nm_categoria, ind_exige_comprovacao, ind_categoria_autor)
-   VALUES ((SELECT edicao_2026 FROM tmp_ref), 'Professor', FALSE, TRUE)$q$, 'uq_categoria_inscricao_nome');
+$q$INSERT INTO tbl_categoria_inscricao (ce_edicao, nr_categoria, nm_categoria, ind_exige_comprovacao, ind_categoria_autor)
+   VALUES ((SELECT edicao_2026 FROM tmp_ref), 9, 'Professor', FALSE, TRUE)$q$, 'uq_categoria_inscricao_nome');
 
 SELECT pg_temp.fn_espera_erro('RF6 faixas sobrepostas',
-$q$INSERT INTO tbl_faixa_inscricao (ce_edicao, nm_faixa, dt_inicio_faixa, dt_fim_faixa)
-   VALUES ((SELECT edicao_2026 FROM tmp_ref), 'Lote extra', TIMESTAMP '2026-04-01 00:00:00',
+$q$INSERT INTO tbl_faixa_inscricao (ce_edicao, nr_faixa, nm_faixa, dt_inicio_faixa, dt_fim_faixa)
+   VALUES ((SELECT edicao_2026 FROM tmp_ref), 9, 'Lote extra', TIMESTAMP '2026-04-01 00:00:00',
            TIMESTAMP '2026-04-15 00:00:00')$q$, 'fn_faixa_sobreposicao');
 
 SELECT pg_temp.fn_espera_erro('RF6 preço com categoria e faixa de edições diferentes',
-$q$INSERT INTO tbl_preco (ce_categoria, ce_faixa, tp_associacao, vl_inscricao)
-   VALUES ((SELECT MIN(cp_id_categoria) FROM tbl_categoria_inscricao WHERE ce_edicao = (SELECT edicao_2025 FROM tmp_ref)),
-           (SELECT MIN(cp_id_faixa) FROM tbl_faixa_inscricao WHERE ce_edicao = (SELECT edicao_2026 FROM tmp_ref)),
-           'NAO_ASSOCIADO', 10)$q$, 'fn_preco_mesma_edicao');
+$q$INSERT INTO tbl_faixa_inscricao (ce_edicao, nr_faixa, nm_faixa, dt_inicio_faixa, dt_fim_faixa)
+   VALUES ((SELECT edicao_2026 FROM tmp_ref), 4, 'Lote de teste', TIMESTAMP '2026-11-01 00:00:00',
+           TIMESTAMP '2026-11-30 00:00:00');
+   INSERT INTO tbl_preco (ce_edicao, nr_categoria, nr_faixa, tp_associacao, vl_inscricao)
+   VALUES ((SELECT edicao_2025 FROM tmp_ref), 1, 4, 'NAO_ASSOCIADO', 10)$q$, 'fk_preco_faixa');
 
 SELECT pg_temp.fn_espera_erro('RF7 COMBO sem valor de associação',
-$q$INSERT INTO tbl_preco (ce_categoria, ce_faixa, tp_associacao, vl_inscricao)
-   SELECT ce_categoria, ce_faixa, 'COMBO_NOVA', 10 FROM tbl_preco
-    WHERE cp_id_preco = (SELECT MIN(cp_id_preco) FROM tbl_preco)$q$, 'ck_preco_vl_associacao');
+$q$INSERT INTO tbl_preco (ce_edicao, nr_categoria, nr_faixa, tp_associacao, vl_inscricao)
+   SELECT ce_edicao, nr_categoria, nr_faixa, 'COMBO_NOVA', 10 FROM tbl_preco
+    WHERE (ce_edicao, nr_categoria, nr_faixa, tp_associacao) = (1, 1, 1, 'ASSOCIADO')$q$, 'ck_preco_vl_associacao');
 
 SELECT pg_temp.fn_espera_erro('RF4 períodos de associação sobrepostos',
 $q$INSERT INTO tbl_periodo_associacao (ce_pessoa, dt_inicio_associacao, dt_fim_associacao)
    VALUES (5, DATE '2026-06-01', DATE '2027-05-31')$q$, 'fn_periodo_associacao');
 
 SELECT pg_temp.fn_espera_erro('RF4 preço de associado para quem não é associado',
-$q$INSERT INTO tbl_inscricao (ce_pessoa, ce_preco, dt_inscricao, status_inscricao)
-   SELECT 2, p.cp_id_preco, TIMESTAMP '2026-03-10 10:00:00', 'INICIADA'
-     FROM tbl_preco p JOIN tbl_faixa_inscricao f ON f.cp_id_faixa = p.ce_faixa
+$q$INSERT INTO tbl_inscricao (ce_pessoa, ce_edicao, nr_categoria, nr_faixa, tp_associacao, dt_inscricao, status_inscricao)
+   SELECT 2, p.ce_edicao, p.nr_categoria, p.nr_faixa, p.tp_associacao, TIMESTAMP '2026-03-10 10:00:00', 'INICIADA'
+     FROM tbl_preco p JOIN tbl_faixa_inscricao f ON f.ce_edicao = p.ce_edicao AND f.nr_faixa = p.nr_faixa
     WHERE f.ce_edicao = (SELECT edicao_2026 FROM tmp_ref) AND f.nm_faixa = 'Primeiro lote'
       AND p.tp_associacao = 'ASSOCIADO'
+    ORDER BY p.nr_categoria
     FETCH FIRST 1 ROW ONLY$q$, 'fn_validar_preco_inscricao');
 
 SELECT pg_temp.fn_espera_erro('RF6 preço de faixa fora da vigência',
-$q$INSERT INTO tbl_inscricao (ce_pessoa, ce_preco, dt_inscricao, status_inscricao)
-   SELECT 5, p.cp_id_preco, TIMESTAMP '2026-06-10 10:00:00', 'INICIADA'
-     FROM tbl_preco p JOIN tbl_faixa_inscricao f ON f.cp_id_faixa = p.ce_faixa
+$q$INSERT INTO tbl_inscricao (ce_pessoa, ce_edicao, nr_categoria, nr_faixa, tp_associacao, dt_inscricao, status_inscricao)
+   SELECT 5, p.ce_edicao, p.nr_categoria, p.nr_faixa, p.tp_associacao, TIMESTAMP '2026-06-10 10:00:00', 'INICIADA'
+     FROM tbl_preco p JOIN tbl_faixa_inscricao f ON f.ce_edicao = p.ce_edicao AND f.nr_faixa = p.nr_faixa
     WHERE f.ce_edicao = (SELECT edicao_2026 FROM tmp_ref) AND f.nm_faixa = 'Primeiro lote'
       AND p.tp_associacao = 'ASSOCIADO'
+    ORDER BY p.nr_categoria
     FETCH FIRST 1 ROW ONLY$q$, 'fn_validar_preco_inscricao');
 
 SELECT pg_temp.fn_espera_erro('RF9 inscrição criada já paga',
-$q$INSERT INTO tbl_inscricao (ce_pessoa, ce_preco, dt_inscricao, status_inscricao)
-   SELECT 5, p.cp_id_preco, TIMESTAMP '2026-03-10 10:00:00', 'PAGA'
-     FROM tbl_preco p JOIN tbl_faixa_inscricao f ON f.cp_id_faixa = p.ce_faixa
+$q$INSERT INTO tbl_inscricao (ce_pessoa, ce_edicao, nr_categoria, nr_faixa, tp_associacao, dt_inscricao, status_inscricao)
+   SELECT 5, p.ce_edicao, p.nr_categoria, p.nr_faixa, p.tp_associacao, TIMESTAMP '2026-03-10 10:00:00', 'PAGA'
+     FROM tbl_preco p JOIN tbl_faixa_inscricao f ON f.ce_edicao = p.ce_edicao AND f.nr_faixa = p.nr_faixa
     WHERE f.ce_edicao = (SELECT edicao_2026 FROM tmp_ref) AND f.nm_faixa = 'Primeiro lote'
       AND p.tp_associacao = 'ASSOCIADO'
+    ORDER BY p.nr_categoria
     FETCH FIRST 1 ROW ONLY$q$, 'fn_inscricao_insert');
 
 SELECT pg_temp.fn_espera_erro('RF9 transição de status inválida',
@@ -195,14 +210,13 @@ SELECT pg_temp.fn_espera_erro('RF8 documento rejeitado não é excluído',
 $q$DELETE FROM tbl_documento_comprovacao WHERE status_documento = 'REJEITADO'$q$, 'fn_bloqueia_exclusao');
 
 SELECT pg_temp.fn_espera_erro('RF10 atividade de outra edição',
-$q$INSERT INTO tbl_inscricao_atividade (ce_inscricao, ce_atividade, dt_inclusao, status_inscricao_atividade)
-   VALUES ((SELECT insc_ag1 FROM tmp_ref),
-           (SELECT MIN(cp_id_atividade) FROM tbl_atividade WHERE ce_edicao = (SELECT edicao_2025 FROM tmp_ref)),
+$q$INSERT INTO tbl_inscricao_atividade (ce_inscricao, ce_edicao_atividade, nr_atividade, dt_inclusao, status_inscricao_atividade)
+   VALUES ((SELECT insc_ag1 FROM tmp_ref), (SELECT edicao_2025 FROM tmp_ref), 1,
            LOCALTIMESTAMP, 'RESERVADA')$q$, 'não pertence à edição');
 
 SELECT pg_temp.fn_espera_erro('RF10 categoria sem acesso à atividade restrita',
-$q$INSERT INTO tbl_inscricao_atividade (ce_inscricao, ce_atividade, dt_inclusao, status_inscricao_atividade)
-   SELECT d.cp_id_inscricao, a.cp_id_atividade, LOCALTIMESTAMP, 'RESERVADA'
+$q$INSERT INTO tbl_inscricao_atividade (ce_inscricao, ce_edicao_atividade, nr_atividade, dt_inclusao, status_inscricao_atividade)
+   SELECT d.cp_id_inscricao, a.ce_edicao, a.nr_atividade, LOCALTIMESTAMP, 'RESERVADA'
      FROM vw_inscricao_detalhe d
      JOIN tbl_atividade a ON a.ce_edicao = d.cp_id_edicao AND a.nm_atividade = 'Minicurso avançado'
     WHERE d.nm_categoria = 'Estudante de graduação'
@@ -212,28 +226,30 @@ $q$INSERT INTO tbl_inscricao_atividade (ce_inscricao, ce_atividade, dt_inclusao,
 
 UPDATE tbl_atividade a
    SET nr_capacidade = (SELECT COUNT(*) FROM tbl_inscricao_atividade ia
-                         WHERE ia.ce_atividade = a.cp_id_atividade
+                         WHERE ia.ce_edicao_atividade = a.ce_edicao AND ia.nr_atividade = a.nr_atividade
                            AND ia.status_inscricao_atividade IN ('RESERVADA', 'CONFIRMADA'))
- WHERE a.cp_id_atividade = (
-       SELECT MIN(cp_id_atividade) FROM tbl_atividade
-        WHERE nm_atividade = 'Visita técnica' AND ce_edicao = (SELECT edicao_2026 FROM tmp_ref));
+ WHERE a.nm_atividade = 'Visita técnica' AND a.ce_edicao = (SELECT edicao_2026 FROM tmp_ref);
 
 SELECT pg_temp.fn_espera_erro('RF11 atividade sem vagas',
-$q$INSERT INTO tbl_inscricao_atividade (ce_inscricao, ce_atividade, dt_inclusao, status_inscricao_atividade)
-   SELECT d.cp_id_inscricao, a.cp_id_atividade, LOCALTIMESTAMP, 'RESERVADA'
+$q$INSERT INTO tbl_inscricao_atividade (ce_inscricao, ce_edicao_atividade, nr_atividade, dt_inclusao, status_inscricao_atividade)
+   SELECT d.cp_id_inscricao, a.ce_edicao, a.nr_atividade, LOCALTIMESTAMP, 'RESERVADA'
      FROM vw_inscricao_detalhe d
      JOIN tbl_atividade a ON a.ce_edicao = d.cp_id_edicao AND a.nm_atividade = 'Visita técnica'
     WHERE d.cp_id_edicao = (SELECT edicao_2026 FROM tmp_ref)
       AND d.status_inscricao IN ('INICIADA', 'AGUARDANDO_VALIDACAO', 'AGUARDANDO_PAGAMENTO')
       AND NOT EXISTS (SELECT 1 FROM tbl_inscricao_atividade x
-                       WHERE x.ce_inscricao = d.cp_id_inscricao AND x.ce_atividade = a.cp_id_atividade)
+                       WHERE x.ce_inscricao = d.cp_id_inscricao
+                         AND x.ce_edicao_atividade = a.ce_edicao AND x.nr_atividade = a.nr_atividade)
     ORDER BY d.cp_id_inscricao
     FETCH FIRST 1 ROW ONLY$q$, 'sem vagas');
 
 SELECT pg_temp.fn_espera_erro('RF10 atividade confirmada não volta a reservada',
 $q$UPDATE tbl_inscricao_atividade SET status_inscricao_atividade = 'RESERVADA'
-    WHERE cp_id_inscricao_atividade = (SELECT MIN(cp_id_inscricao_atividade) FROM tbl_inscricao_atividade
-                                        WHERE status_inscricao_atividade = 'CONFIRMADA')$q$,
+    WHERE (ce_inscricao, ce_edicao_atividade, nr_atividade) = (
+          SELECT ce_inscricao, ce_edicao_atividade, nr_atividade FROM tbl_inscricao_atividade
+           WHERE status_inscricao_atividade = 'CONFIRMADA'
+           ORDER BY ce_inscricao, ce_edicao_atividade, nr_atividade
+           FETCH FIRST 1 ROW ONLY)$q$,
 'fn_inscricao_atividade_update');
 
 SELECT pg_temp.fn_espera_erro('RF20 credenciamento sem pagamento',
@@ -242,14 +258,20 @@ $q$UPDATE tbl_inscricao SET dt_credenciamento = LOCALTIMESTAMP
 
 SELECT pg_temp.fn_espera_erro('RF21 presença em atividade não confirmada',
 $q$UPDATE tbl_inscricao_atividade SET dt_presenca = LOCALTIMESTAMP
-    WHERE cp_id_inscricao_atividade = (SELECT MIN(cp_id_inscricao_atividade) FROM tbl_inscricao_atividade
-                                        WHERE status_inscricao_atividade = 'RESERVADA')$q$,
+    WHERE (ce_inscricao, ce_edicao_atividade, nr_atividade) = (
+          SELECT ce_inscricao, ce_edicao_atividade, nr_atividade FROM tbl_inscricao_atividade
+           WHERE status_inscricao_atividade = 'RESERVADA'
+           ORDER BY ce_inscricao, ce_edicao_atividade, nr_atividade
+           FETCH FIRST 1 ROW ONLY)$q$,
 'ck_inscricao_atividade_presenca');
 
 SELECT pg_temp.fn_espera_erro('RE4 reserva sem prazo de expiração',
 $q$UPDATE tbl_inscricao_atividade SET dt_expira_reserva = NULL
-    WHERE cp_id_inscricao_atividade = (SELECT MIN(cp_id_inscricao_atividade) FROM tbl_inscricao_atividade
-                                        WHERE status_inscricao_atividade = 'RESERVADA')$q$,
+    WHERE (ce_inscricao, ce_edicao_atividade, nr_atividade) = (
+          SELECT ce_inscricao, ce_edicao_atividade, nr_atividade FROM tbl_inscricao_atividade
+           WHERE status_inscricao_atividade = 'RESERVADA'
+           ORDER BY ce_inscricao, ce_edicao_atividade, nr_atividade
+           FETCH FIRST 1 ROW ONLY)$q$,
 'ck_inscricao_atividade_reserva');
 
 SELECT pg_temp.fn_espera_erro('RF12 item de atividade sem atividade',
@@ -258,13 +280,14 @@ $q$INSERT INTO tbl_item_financeiro (ce_inscricao, nr_item, tp_item, vl_item, sta
 'ck_item_financeiro_atividade');
 
 SELECT pg_temp.fn_espera_erro('RF12 sobretaxa em inscrição que não cobre o trabalho',
-$q$INSERT INTO tbl_item_financeiro (ce_inscricao, ce_trabalho, nr_item, tp_item, vl_item, status_item, dt_criacao)
-   VALUES ((SELECT insc_ag1 FROM tmp_ref), (SELECT MIN(cp_id_trabalho) FROM tbl_trabalho), 99,
-           'TAXA_PUBLICACAO', 10, 'VALIDO', LOCALTIMESTAMP)$q$, 'fn_item_origem');
+$q$INSERT INTO tbl_item_financeiro (ce_inscricao, ce_edicao_trabalho, nr_trabalho, nr_item, tp_item, vl_item, status_item, dt_criacao)
+   VALUES ((SELECT insc_ag1 FROM tmp_ref), 1, 1, 99,
+           'TAXA_PUBLICACAO', 10, 'VALIDO', LOCALTIMESTAMP)$q$, 'fk_item_financeiro_autoria');
 
 SELECT pg_temp.fn_espera_erro('RF27 valor de item congelado',
 $q$UPDATE tbl_item_financeiro SET vl_item = vl_item + 1
-    WHERE cp_id_item_financeiro = (SELECT MIN(cp_id_item_financeiro) FROM tbl_item_financeiro)$q$,
+    WHERE (ce_inscricao, nr_item) = (SELECT ce_inscricao, nr_item FROM tbl_item_financeiro
+                                      ORDER BY ce_inscricao, nr_item FETCH FIRST 1 ROW ONLY)$q$,
 'fn_item_financeiro_update');
 
 SELECT pg_temp.fn_espera_erro('RF17 benefício sem vínculo com a instituição',
@@ -295,25 +318,34 @@ $q$UPDATE tbl_inscricao i
     WHERE i.cp_id_inscricao = (SELECT insc_benef FROM tmp_ref)$q$, 'limite do benefício na edição');
 
 SELECT pg_temp.fn_espera_erro('RF19 cobertura por inscrição de quem não é autor',
-$q$UPDATE tbl_trabalho t
+$q$UPDATE tbl_autoria a
       SET ce_inscricao_cobertura = (
           SELECT MIN(d.cp_id_inscricao) FROM vw_inscricao_detalhe d
-            JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = d.cp_id_categoria
-           WHERE d.cp_id_edicao = t.ce_edicao AND c.ind_categoria_autor
+            JOIN tbl_categoria_inscricao c ON c.ce_edicao = d.cp_id_edicao AND c.nr_categoria = d.nr_categoria
+           WHERE d.cp_id_edicao = a.ce_edicao AND c.ind_categoria_autor
              AND d.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
-             AND d.ce_pessoa NOT IN (SELECT a.ce_pessoa FROM tbl_autoria a WHERE a.ce_trabalho = t.cp_id_trabalho))
-    WHERE t.cp_id_trabalho = (SELECT MIN(cp_id_trabalho) FROM tbl_trabalho
-                               WHERE ce_inscricao_cobertura IS NULL AND ce_edicao = (SELECT edicao_2026 FROM tmp_ref))$q$,
-'não é de um autor');
+             AND d.ce_pessoa NOT IN (SELECT x.ce_pessoa FROM tbl_autoria x
+                                      WHERE x.ce_edicao = a.ce_edicao AND x.nr_trabalho = a.nr_trabalho))
+    WHERE (a.ce_edicao, a.nr_trabalho, a.ce_pessoa) = (
+          SELECT x.ce_edicao, x.nr_trabalho, x.ce_pessoa FROM tbl_autoria x
+           WHERE x.ce_edicao = (SELECT edicao_2026 FROM tmp_ref)
+             AND NOT EXISTS (SELECT 1 FROM tbl_autoria y
+                              WHERE y.ce_edicao = x.ce_edicao AND y.nr_trabalho = x.nr_trabalho
+                                AND y.ce_inscricao_cobertura IS NOT NULL)
+           ORDER BY x.ce_edicao, x.nr_trabalho, x.ce_pessoa
+           FETCH FIRST 1 ROW ONLY)$q$,
+'fk_autoria_cobertura');
 
 SELECT pg_temp.fn_espera_erro('RF19 categoria que não cobre publicação',
-$q$UPDATE tbl_trabalho t
-      SET ce_inscricao_cobertura = (
-          SELECT MIN(d.cp_id_inscricao) FROM vw_inscricao_detalhe d
-           WHERE d.cp_id_edicao = t.ce_edicao AND d.nm_categoria = 'Estudante de graduação'
-             AND d.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA'))
-    WHERE t.cp_id_trabalho = (SELECT MIN(cp_id_trabalho) FROM tbl_trabalho
-                               WHERE ce_inscricao_cobertura IS NULL AND ce_edicao = (SELECT edicao_2026 FROM tmp_ref))$q$,
+$q$INSERT INTO tbl_autoria (ce_edicao, nr_trabalho, ce_pessoa, ce_inscricao_cobertura)
+   SELECT d.cp_id_edicao, 5, d.ce_pessoa, d.cp_id_inscricao
+     FROM vw_inscricao_detalhe d
+    WHERE d.cp_id_edicao = (SELECT edicao_2026 FROM tmp_ref) AND d.nm_categoria = 'Estudante de graduação'
+      AND d.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
+      AND NOT EXISTS (SELECT 1 FROM tbl_autoria x
+                       WHERE x.ce_edicao = d.cp_id_edicao AND x.nr_trabalho = 5 AND x.ce_pessoa = d.ce_pessoa)
+    ORDER BY d.cp_id_inscricao
+    FETCH FIRST 1 ROW ONLY$q$,
 'não cobre publicação');
 
 SELECT pg_temp.fn_espera_erro('RF22 certificado duplicado',
@@ -334,9 +366,9 @@ $q$INSERT INTO tbl_certificado (ce_pessoa, ce_edicao, cd_validacao, tp_certifica
 
 SELECT pg_temp.fn_espera_erro('RF22 código de validação repetido',
 $q$INSERT INTO tbl_certificado (ce_pessoa, ce_edicao, cd_validacao, tp_certificado, dt_emissao, status_certificado)
-   SELECT a.ce_pessoa, t.ce_edicao, (SELECT MIN(cd_validacao) FROM tbl_certificado), 'AUTORIA', LOCALTIMESTAMP, 'VALIDO'
-     FROM tbl_autoria a JOIN tbl_trabalho t ON t.cp_id_trabalho = a.ce_trabalho
-    WHERE t.ce_edicao = (SELECT edicao_2026 FROM tmp_ref)
+   SELECT a.ce_pessoa, a.ce_edicao, (SELECT MIN(cd_validacao) FROM tbl_certificado), 'AUTORIA', LOCALTIMESTAMP, 'VALIDO'
+     FROM tbl_autoria a
+    WHERE a.ce_edicao = (SELECT edicao_2026 FROM tmp_ref)
     ORDER BY a.ce_pessoa
     FETCH FIRST 1 ROW ONLY$q$, 'uq_certificado_validacao');
 
@@ -362,7 +394,9 @@ $q$UPDATE tbl_auditoria SET nm_tabela = 'x'
 
 SELECT pg_temp.fn_espera_erro('RF27 preço já usado não muda',
 $q$UPDATE tbl_preco SET vl_inscricao = vl_inscricao + 1
-    WHERE cp_id_preco = (SELECT MIN(ce_preco) FROM tbl_inscricao)$q$, 'fn_preco_em_uso');
+    WHERE (ce_edicao, nr_categoria, nr_faixa, tp_associacao) = (
+          SELECT ce_edicao, nr_categoria, nr_faixa, tp_associacao FROM tbl_inscricao
+           ORDER BY cp_id_inscricao FETCH FIRST 1 ROW ONLY)$q$, 'fn_preco_em_uso');
 
 SELECT pg_temp.fn_espera_erro('RF27 política da edição congelada após abertura',
 $q$UPDATE tbl_edicao_evento SET pc_reembolso = 50
@@ -376,8 +410,8 @@ $q$INSERT INTO tbl_evento (sg_evento, nm_evento, tp_evento) VALUES ('TST', 'Even
    SET CONSTRAINTS tg_evento_edicao_minima IMMEDIATE$q$, 'fn_evento_edicao_minima');
 
 SELECT pg_temp.fn_espera_erro('Cardinalidade (1,n) trabalho sem autor',
-$q$INSERT INTO tbl_trabalho (ce_edicao, cd_trabalho_externo, titulo_trabalho, tp_trabalho, status_trabalho)
-   VALUES ((SELECT edicao_2026 FROM tmp_ref), 'SUB-TESTE', 'Trabalho sem autor', 'POSTER', 'ACEITO');
+$q$INSERT INTO tbl_trabalho (ce_edicao, nr_trabalho, cd_trabalho_externo, titulo_trabalho, tp_trabalho, status_trabalho)
+   VALUES ((SELECT edicao_2026 FROM tmp_ref), 99, 'SUB-TESTE', 'Trabalho sem autor', 'POSTER', 'ACEITO');
    SET CONSTRAINTS tg_trabalho_autor_minimo IMMEDIATE$q$, 'fn_trabalho_autor_minimo');
 
 SELECT pg_temp.fn_espera_erro('RF30 relatório não lê dados pessoais',
@@ -387,10 +421,10 @@ SELECT pg_temp.fn_espera_sucesso('RF30 relatório lê as visões gerenciais',
 $q$SET LOCAL ROLE papel_relatorio; SELECT COUNT(*) FROM vw_situacao_inscricoes; RESET ROLE$q$);
 
 SELECT pg_temp.fn_espera_sucesso('RF3/RF6 nova inscrição válida',
-$q$INSERT INTO tbl_inscricao (ce_pessoa, ce_preco, dt_inscricao, status_inscricao)
-   SELECT 5, p.cp_id_preco, TIMESTAMP '2026-03-10 10:00:00', 'INICIADA'
-     FROM tbl_preco p JOIN tbl_faixa_inscricao f ON f.cp_id_faixa = p.ce_faixa
-     JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
+$q$INSERT INTO tbl_inscricao (ce_pessoa, ce_edicao, nr_categoria, nr_faixa, tp_associacao, dt_inscricao, status_inscricao)
+   SELECT 5, p.ce_edicao, p.nr_categoria, p.nr_faixa, p.tp_associacao, TIMESTAMP '2026-03-10 10:00:00', 'INICIADA'
+     FROM tbl_preco p JOIN tbl_faixa_inscricao f ON f.ce_edicao = p.ce_edicao AND f.nr_faixa = p.nr_faixa
+     JOIN tbl_categoria_inscricao c ON c.ce_edicao = p.ce_edicao AND c.nr_categoria = p.nr_categoria
     WHERE f.ce_edicao = (SELECT edicao_2026 FROM tmp_ref) AND f.nm_faixa = 'Primeiro lote'
       AND c.nm_categoria = 'Professor' AND p.tp_associacao = 'ASSOCIADO'$q$);
 
@@ -399,7 +433,7 @@ $q$SELECT EXISTS (SELECT 1 FROM tbl_item_financeiro it JOIN tbl_inscricao i ON i
                  WHERE i.ce_pessoa = 5 AND i.dt_inscricao = TIMESTAMP '2026-03-10 10:00:00' AND it.tp_item = 'INSCRICAO')$q$);
 
 SELECT pg_temp.fn_espera_verdadeiro('RE2 validade do preço calculada',
-$q$SELECT dt_validade_preco = TIMESTAMP '2026-03-17 10:00:00' FROM tbl_inscricao
+$q$SELECT dt_validade_preco = TIMESTAMP '2026-03-17 10:00:00' FROM vw_inscricao_detalhe
     WHERE ce_pessoa = 5 AND dt_inscricao = TIMESTAMP '2026-03-10 10:00:00'$q$);
 
 SELECT pg_temp.fn_espera_sucesso('RF13 pagamento do saldo',
@@ -426,12 +460,11 @@ $q$SELECT NOT EXISTS (SELECT 1 FROM tbl_inscricao_atividade
 
 SELECT pg_temp.fn_espera_sucesso('RE5 troca de categoria antes do pagamento',
 $q$UPDATE tbl_inscricao i
-      SET ce_preco = (SELECT MIN(p2.cp_id_preco) FROM tbl_preco p1
-                        JOIN tbl_preco p2 ON p2.ce_faixa = p1.ce_faixa AND p2.tp_associacao = p1.tp_associacao
-                                         AND p2.cp_id_preco <> p1.cp_id_preco
-                        JOIN tbl_categoria_inscricao c2 ON c2.cp_id_categoria = p2.ce_categoria
-                       WHERE p1.cp_id_preco = i.ce_preco AND NOT c2.ind_exige_comprovacao
-                         AND p2.ce_categoria <> p1.ce_categoria)
+      SET nr_categoria = (SELECT MIN(p2.nr_categoria) FROM tbl_preco p2
+                            JOIN tbl_categoria_inscricao c2 ON c2.ce_edicao = p2.ce_edicao AND c2.nr_categoria = p2.nr_categoria
+                           WHERE p2.ce_edicao = i.ce_edicao AND p2.nr_faixa = i.nr_faixa
+                             AND p2.tp_associacao = i.tp_associacao AND p2.nr_categoria <> i.nr_categoria
+                             AND NOT c2.ind_exige_comprovacao)
     WHERE i.cp_id_inscricao = (SELECT insc_ag2 FROM tmp_ref)$q$);
 
 SELECT pg_temp.fn_espera_verdadeiro('RE5 itens anteriores substituídos',
