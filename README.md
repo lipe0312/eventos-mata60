@@ -12,21 +12,21 @@ Banco de dados do EventOS, sistema de gestão de eventos científicos da SBTC (C
 | `docs/` | Tutorial de reprodução detalhado |
 | `docker/` | Ponto de entrada opcional para subir PostgreSQL e pgAdmin em containers |
 
-## Marco 1 · o que está no banco
+## O que está no banco (Marco 2)
 
 | Etapa | Arquivo(s) | Resultado |
 |-------|------------|-----------|
-| Schema | `sql/00_init.sql` | schema `eventos`, definido como padrão do banco |
-| Tabelas | `sql/01_ddl/` | 24 tabelas: 20 entidades do MER e 4 relacionamentos N:N |
+| Schema | `sql/00_init.sql` | cria o schema `eventos` (cada script começa com `SET SCHEMA 'eventos'`) |
+| Tabelas | `sql/01_ddl/` | 24 tabelas: entidades do MER (fracas e associativas com chaves compostas) e relacionamentos N:N |
 | Regras de negócio | `sql/02_constraints/` | CHECKs, triggers (ciclo da inscrição, pagamentos, vagas, benefícios, publicação, certificados, histórico, cardinalidades mínimas, auditoria) e 2 procedimentos |
 | População | `sql/03_populacao/` | dados sintéticos, 7 tabelas com mais de 5.000 linhas |
 | Visões e acesso | `sql/04_views/` | 12 relatórios do RF26, atributos derivados, visão mascarada e 5 papéis |
 | Metadados | `sql/05_metadados/` | exploração do `information_schema` (execução manual) |
-| Testes | `sql/99_testes/` | 73 casos de restrições e regras (execução manual, sem alterar dados) |
+| Testes | `sql/99_testes/` | `01_restricoes.sql` (73 casos) e `02_readequacao.sql` (casos da readequação do Marco 2), sem alterar dados |
 
 ## Como executar
 
-Requisitos: **PostgreSQL 14 ou superior** (o Marco 2 foi executado e medido no PostgreSQL 18.6) e `psql` (ou o *PSQL Tool* do pgAdmin). Não usa nenhuma extensão: só o PL/pgSQL, que já vem instalado em todo PostgreSQL. O usuário precisa poder criar banco e papéis, e o superusuário `postgres` atende.
+Requisitos: **PostgreSQL 14 ou superior** (o Marco 2 foi executado e medido no PostgreSQL 18.6; para reproduzir os tempos do benchmark, use o 18, porque os planos de execução mudam entre versões) e `psql` (ou o *PSQL Tool* do pgAdmin). Não usa nenhuma extensão: só o PL/pgSQL, que já vem instalado em todo PostgreSQL. O usuário precisa poder criar banco e papéis, e o superusuário `postgres` atende.
 
 ### Opção 1 · PostgreSQL nativo (linha de comando)
 
@@ -37,14 +37,15 @@ createdb -U postgres -E UTF8 -T template0 eventos
 psql -U postgres -d eventos -f sql/main.sql
 ```
 
-Leva cerca de 30 segundos. Para conferir:
+Leva alguns segundos. Para conferir:
 
 ```bash
 psql -U postgres -d eventos -f sql/99_testes/01_restricoes.sql
+psql -U postgres -d eventos -f sql/99_testes/02_readequacao.sql
 psql -U postgres -d eventos -f sql/05_metadados/01_metadados.sql
 ```
 
-A última linha dos testes deve mostrar `73 | 73 | 0` (casos, OK, falhas).
+A última linha de cada teste mostra `casos | OK | falhas`, com 0 falhas.
 
 Para consultar no psql ou no pgAdmin, comece com `SET SCHEMA 'eventos';`.
 
@@ -70,7 +71,7 @@ No Windows, os mesmos comandos funcionam no *SQL Shell (psql)* ou no Prompt, tro
 docker compose up -d
 ```
 
-Sobe PostgreSQL 16 e pgAdmin (http://localhost:5050) e executa `sql/main.sql` na primeira inicialização. Detalhes em [`docs/reproducao.md`](docs/reproducao.md).
+Sobe PostgreSQL 18 e pgAdmin (http://localhost:5050) e executa `sql/main.sql` na primeira inicialização. Detalhes em [`docs/reproducao.md`](docs/reproducao.md).
 
 ## Situação
 
@@ -84,7 +85,7 @@ Sobe PostgreSQL 16 e pgAdmin (http://localhost:5050) e executa `sql/main.sql` na
 
 ## Regras atendidas
 
-- SQL ISO/IEC 9075 na DDL, na população, nas visões, nos procedimentos e nos papéis. O único código fora do padrão é o corpo das funções de trigger, em PL/pgSQL, porque o PostgreSQL não aceita trigger em SQL puro.
+- SQL ISO/IEC 9075 na DDL, na população, nas visões, nos procedimentos e nos papéis. Fora do padrão ficam o corpo das funções de trigger, em PL/pgSQL (o PostgreSQL não aceita trigger em SQL puro), e, no Marco 2, os índices do plano de indexação (`CREATE INDEX`) e a infraestrutura de medição em `sql/07_otimizacao` (função PL/pgSQL que lê o `EXPLAIN ANALYZE`, `VACUUM`).
 - Reprodução apenas com PostgreSQL e pgAdmin. O Docker é opcional.
 - Nenhuma linguagem de propósito geral acessa o banco. A medição do Marco 2 é feita em SQL e PL/pgSQL, dentro do PostgreSQL.
 - Nenhum `SELECT ... FOR UPDATE`: o bloqueio de linha usa `UPDATE`, que é do padrão.

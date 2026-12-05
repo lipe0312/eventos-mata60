@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16
+    image: postgres:18
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-eventos}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eventos}
@@ -10,7 +10,7 @@ services:
     volumes:
       - ./sql:/sql:ro
       - ./docker/initdb.sql:/docker-entrypoint-initdb.d/initdb.sql:ro
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eventos} -d ${POSTGRES_DB:-eventos}"]
       interval: 5s
