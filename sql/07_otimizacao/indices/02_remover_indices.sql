@@ -16,6 +16,11 @@ DROP INDEX IF EXISTS ix_item_financeiro_valido;
 DROP INDEX IF EXISTS ix_pagamento_confirmado;
 DROP INDEX IF EXISTS ix_item_financeiro_substituido;
 DROP INDEX IF EXISTS ix_inscricao_atividade_confirmada;
+DROP INDEX IF EXISTS ix_inscricao_ativa_edicao;
+DROP INDEX IF EXISTS ix_inscricao_edicao_chave;
+DROP INDEX IF EXISTS ix_inscricao_preco;
+DROP INDEX IF EXISTS ix_item_financeiro_inscricao;
+DROP INDEX IF EXISTS ix_pagamento_receita;
 
 ANALYZE tbl_inscricao;
 ANALYZE tbl_inscricao_atividade;

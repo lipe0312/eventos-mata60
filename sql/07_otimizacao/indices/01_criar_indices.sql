@@ -4,10 +4,16 @@
 -- consultas originais (sql/06_consultas) quando existe. Os comentários dizem qual consulta ele
 -- atende e o que muda no plano em relação ao baseline (sem estes índices).
 --
--- As consultas que agregam tabelas inteiras (Q02, Q05, Q09, Q16, Q17, Q20, Q24, Q28, Q31, Q50) não
--- ganharam índice: o plano do baseline lê todas as linhas com varredura sequencial e junção por hash,
--- e o custo está na ordenação do GROUP BY e do COUNT(DISTINCT). Nenhum índice testado para elas foi
--- escolhido pelo otimizador, então nenhum ficou aqui.
+-- O arquivo tem duas partes. A primeira atende as consultas com acesso seletivo (subconsultas
+-- correlacionadas e filtros que descartam a maior parte da tabela), onde o índice muda o plano de
+-- forma grande. A segunda atende as dez consultas que agregam tabelas inteiras (Q02, Q05, Q09, Q16,
+-- Q17, Q20, Q24, Q28, Q31, Q50): ali o índice só pode trocar a varredura sequencial de uma tabela
+-- larga por uma varredura só de índice (Index Only Scan) mais estreita, ou entregar as linhas na
+-- ordem da edição. O ganho é pequeno porque o tempo dessas consultas está na ordenação do GROUP BY.
+-- Os candidatos que o otimizador não escolheu ficaram fora e estão registrados em indices/README.md.
+--
+-- Índices só de índice (INCLUDE) dependem do mapa de visibilidade da tabela; o 02_executar.sql roda
+-- VACUUM ANALYZE antes de medir.
 --
 -- Os índices parciais (WHERE ...) só são usados quando o filtro da consulta implica o predicado do
 -- índice; por isso o predicado repete o filtro da consulta que ele atende.
@@ -66,12 +72,14 @@ CREATE INDEX ix_item_financeiro_valido
     INCLUDE (tp_item, vl_item)
     WHERE status_item = 'VALIDO';
 
--- Q32 (e Q48). Mesmo caso para o valor pago: as subconsultas de pagamento confirmado rodam 7.451 +
--- 342 vezes e passam de Index Scan na chave única de pagamento a Index Only Scan. Na Q48 a tabela
--- derivada de pagamentos confirmados troca a varredura sequencial por Index Only Scan.
+-- Q32, Q05 (e Q48). Mesmo caso para o valor pago: as subconsultas de pagamento confirmado rodam
+-- 7.451 + 342 vezes e passam de Index Scan na chave única de pagamento a Index Only Scan. Na Q05 o
+-- tp_pagamento incluído deixa a receita por forma de pagamento sair só do índice: a varredura
+-- sequencial dos 8.723 pagamentos (205 páginas) que descartava 1.379 linhas vira Index Only Scan das
+-- 7.344 confirmadas (41 páginas). Na Q48 a tabela derivada de confirmados também passa a ler o índice.
 CREATE INDEX ix_pagamento_confirmado
     ON tbl_pagamento (ce_inscricao)
-    INCLUDE (vl_pagamento)
+    INCLUDE (vl_pagamento, tp_pagamento)
     WHERE status_pagamento = 'CONFIRMADO';
 
 -- Q30. A junção externa com itens SUBSTITUIDO varre os 12.268 itens no baseline para não achar
@@ -88,6 +96,54 @@ CREATE INDEX ix_inscricao_atividade_confirmada
     ON tbl_inscricao_atividade (ce_inscricao)
     INCLUDE (dt_presenca)
     WHERE status_inscricao_atividade = 'CONFIRMADA';
+
+-- Consultas de agregação sobre tabelas inteiras. A tbl_inscricao tem 338 páginas para 9.000
+-- linhas, porque guarda muitas colunas; estas consultas leem dela só duas a cinco colunas.
+
+-- Q02, Q09, Q20 e Q28. As quatro filtram a inscrição ativa (status fora de CANCELADA e EXPIRADA,
+-- 8.110 das 9.000) e usam só pessoa, edição, categoria, id e data. No baseline a inscrição é lida
+-- por varredura sequencial das 338 páginas com filtro. O índice parcial guarda só as ativas com
+-- essas colunas (60 páginas) e vira Index Only Scan. A chave começa por (ce_edicao, nr_categoria),
+-- a ordem do GROUP BY: na Q09 o otimizador passa a buscar as inscrições de cada categoria por essa
+-- chave, e nas outras as linhas chegam agrupadas por edição, o que barateia a ordenação seguinte.
+-- Com a chave começando por ce_pessoa o índice também era usado, mas a Q02 ficou mais lenta (ver
+-- indices/README.md).
+CREATE INDEX ix_inscricao_ativa_edicao
+    ON tbl_inscricao (ce_edicao, nr_categoria, ce_pessoa)
+    INCLUDE (cp_id_inscricao, dt_inscricao)
+    WHERE status_inscricao NOT IN ('CANCELADA', 'EXPIRADA');
+
+-- Q16, Q17, Q24 e Q31. Estas juntam a inscrição só para obter a edição de cada item, pagamento ou
+-- resposta. No baseline o lado da inscrição na junção por hash é a varredura sequencial das 338
+-- páginas; com a chave da inscrição e a edição no índice (47 páginas), vira Index Only Scan.
+CREATE INDEX ix_inscricao_edicao_chave
+    ON tbl_inscricao (cp_id_inscricao)
+    INCLUDE (ce_edicao, nr_categoria);
+
+-- Q50 (e Q05). A inscrição referencia o preço por uma FK composta de 4 colunas (edição, categoria,
+-- faixa, associação), e o PostgreSQL não cria índice para FK. No baseline a junção com tbl_preco é
+-- por hash sobre a varredura sequencial da inscrição. Com o índice na ordem da FK, o otimizador
+-- percorre os 960 preços e busca as inscrições de cada um por Index Only Scan. Na Q05 o mesmo
+-- índice serve para achar as inscrições de cada categoria.
+CREATE INDEX ix_inscricao_preco
+    ON tbl_inscricao (ce_edicao, nr_categoria, nr_faixa, tp_associacao)
+    INCLUDE (cp_id_inscricao);
+
+-- Q50. A tabela derivada soma o item de tipo INSCRICAO e situação VALIDO por inscrição. No baseline
+-- é varredura sequencial dos 12.268 itens, descartando 4.158. O índice parcial com o mesmo filtro e
+-- o valor incluído (34 páginas) vira Index Only Scan das 8.110 linhas que interessam.
+CREATE INDEX ix_item_financeiro_inscricao
+    ON tbl_item_financeiro (ce_inscricao)
+    INCLUDE (vl_item)
+    WHERE tp_item = 'INSCRICAO' AND status_item = 'VALIDO';
+
+-- Q31. A receita por inscrição usa os pagamentos CONFIRMADO e ESTORNADO (7.461 dos 8.723). No
+-- baseline é varredura sequencial com filtro; o índice parcial com valor pago e valor reembolsado
+-- (39 páginas) vira Index Only Scan.
+CREATE INDEX ix_pagamento_receita
+    ON tbl_pagamento (ce_inscricao)
+    INCLUDE (vl_pagamento, vl_reembolso)
+    WHERE status_pagamento IN ('CONFIRMADO', 'ESTORNADO');
 
 -- Estatísticas atualizadas para o otimizador considerar os índices novos.
 ANALYZE tbl_inscricao;
