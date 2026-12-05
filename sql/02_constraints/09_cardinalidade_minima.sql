@@ -67,16 +67,19 @@ FOR EACH ROW EXECUTE FUNCTION fn_edicao_oferta_minima();
 CREATE FUNCTION fn_categoria_preco_minimo() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 DECLARE
-    v_categoria bigint;
+    v_edicao    bigint;
+    v_categoria smallint;
 BEGIN
     IF TG_OP = 'DELETE' THEN
-        v_categoria := OLD.ce_categoria;
+        v_edicao := OLD.ce_edicao;
+        v_categoria := OLD.nr_categoria;
     ELSE
-        v_categoria := NEW.cp_id_categoria;
+        v_edicao := NEW.ce_edicao;
+        v_categoria := NEW.nr_categoria;
     END IF;
-    IF EXISTS (SELECT 1 FROM tbl_categoria_inscricao WHERE cp_id_categoria = v_categoria)
-       AND NOT EXISTS (SELECT 1 FROM tbl_preco WHERE ce_categoria = v_categoria) THEN
-        RAISE EXCEPTION 'fn_categoria_preco_minimo: categoria % precisa de ao menos um preço', v_categoria;
+    IF EXISTS (SELECT 1 FROM tbl_categoria_inscricao WHERE ce_edicao = v_edicao AND nr_categoria = v_categoria)
+       AND NOT EXISTS (SELECT 1 FROM tbl_preco WHERE ce_edicao = v_edicao AND nr_categoria = v_categoria) THEN
+        RAISE EXCEPTION 'fn_categoria_preco_minimo: categoria (%, %) precisa de ao menos um preço', v_edicao, v_categoria;
     END IF;
     RETURN NULL;
 END;
@@ -92,16 +95,19 @@ FOR EACH ROW EXECUTE FUNCTION fn_categoria_preco_minimo();
 CREATE FUNCTION fn_faixa_preco_minimo() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 DECLARE
-    v_faixa bigint;
+    v_edicao bigint;
+    v_faixa  smallint;
 BEGIN
     IF TG_OP = 'DELETE' THEN
-        v_faixa := OLD.ce_faixa;
+        v_edicao := OLD.ce_edicao;
+        v_faixa := OLD.nr_faixa;
     ELSE
-        v_faixa := NEW.cp_id_faixa;
+        v_edicao := NEW.ce_edicao;
+        v_faixa := NEW.nr_faixa;
     END IF;
-    IF EXISTS (SELECT 1 FROM tbl_faixa_inscricao WHERE cp_id_faixa = v_faixa)
-       AND NOT EXISTS (SELECT 1 FROM tbl_preco WHERE ce_faixa = v_faixa) THEN
-        RAISE EXCEPTION 'fn_faixa_preco_minimo: faixa % precisa de ao menos um preço', v_faixa;
+    IF EXISTS (SELECT 1 FROM tbl_faixa_inscricao WHERE ce_edicao = v_edicao AND nr_faixa = v_faixa)
+       AND NOT EXISTS (SELECT 1 FROM tbl_preco WHERE ce_edicao = v_edicao AND nr_faixa = v_faixa) THEN
+        RAISE EXCEPTION 'fn_faixa_preco_minimo: faixa (%, %) precisa de ao menos um preço', v_edicao, v_faixa;
     END IF;
     RETURN NULL;
 END;
@@ -117,16 +123,19 @@ FOR EACH ROW EXECUTE FUNCTION fn_faixa_preco_minimo();
 CREATE FUNCTION fn_trabalho_autor_minimo() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 DECLARE
-    v_trabalho bigint;
+    v_edicao   bigint;
+    v_trabalho smallint;
 BEGIN
     IF TG_OP = 'DELETE' THEN
-        v_trabalho := OLD.ce_trabalho;
+        v_edicao := OLD.ce_edicao;
+        v_trabalho := OLD.nr_trabalho;
     ELSE
-        v_trabalho := NEW.cp_id_trabalho;
+        v_edicao := NEW.ce_edicao;
+        v_trabalho := NEW.nr_trabalho;
     END IF;
-    IF EXISTS (SELECT 1 FROM tbl_trabalho WHERE cp_id_trabalho = v_trabalho)
-       AND NOT EXISTS (SELECT 1 FROM tbl_autoria WHERE ce_trabalho = v_trabalho) THEN
-        RAISE EXCEPTION 'fn_trabalho_autor_minimo: trabalho % precisa de ao menos um autor', v_trabalho;
+    IF EXISTS (SELECT 1 FROM tbl_trabalho WHERE ce_edicao = v_edicao AND nr_trabalho = v_trabalho)
+       AND NOT EXISTS (SELECT 1 FROM tbl_autoria WHERE ce_edicao = v_edicao AND nr_trabalho = v_trabalho) THEN
+        RAISE EXCEPTION 'fn_trabalho_autor_minimo: trabalho (%, %) precisa de ao menos um autor', v_edicao, v_trabalho;
     END IF;
     RETURN NULL;
 END;

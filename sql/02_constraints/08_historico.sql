@@ -56,8 +56,15 @@ FOR EACH ROW EXECUTE FUNCTION fn_termo_versao();
 CREATE FUNCTION fn_preco_em_uso() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM tbl_inscricao WHERE ce_preco = OLD.cp_id_preco) THEN
-        RAISE EXCEPTION 'fn_preco_em_uso: preço % já usado por inscrição; crie um novo preço', OLD.cp_id_preco;
+    IF EXISTS (
+        SELECT 1 FROM tbl_inscricao
+         WHERE ce_edicao = OLD.ce_edicao
+           AND nr_categoria = OLD.nr_categoria
+           AND nr_faixa = OLD.nr_faixa
+           AND tp_associacao = OLD.tp_associacao
+    ) THEN
+        RAISE EXCEPTION 'fn_preco_em_uso: preço (%, %, %, %) já usado por inscrição; crie um novo preço',
+            OLD.ce_edicao, OLD.nr_categoria, OLD.nr_faixa, OLD.tp_associacao;
     END IF;
     IF TG_OP = 'DELETE' THEN
         RETURN OLD;
@@ -80,6 +87,7 @@ BEGIN
         OR NEW.pc_frequencia_minima IS DISTINCT FROM OLD.pc_frequencia_minima
         OR NEW.nr_max_trabalhos_inscricao IS DISTINCT FROM OLD.nr_max_trabalhos_inscricao
         OR NEW.vl_taxa_trabalho_extra IS DISTINCT FROM OLD.vl_taxa_trabalho_extra
+        OR NEW.ce_edicao_agregadora IS DISTINCT FROM OLD.ce_edicao_agregadora
     ) THEN
         RAISE EXCEPTION 'fn_edicao_politica: políticas da edição não mudam após a abertura das inscrições';
     END IF;
@@ -94,8 +102,10 @@ CREATE FUNCTION fn_item_financeiro_update() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.ce_inscricao <> OLD.ce_inscricao
-       OR NEW.ce_inscricao_atividade IS DISTINCT FROM OLD.ce_inscricao_atividade
-       OR NEW.ce_trabalho IS DISTINCT FROM OLD.ce_trabalho
+       OR NEW.ce_edicao_atividade IS DISTINCT FROM OLD.ce_edicao_atividade
+       OR NEW.nr_atividade IS DISTINCT FROM OLD.nr_atividade
+       OR NEW.ce_edicao_trabalho IS DISTINCT FROM OLD.ce_edicao_trabalho
+       OR NEW.nr_trabalho IS DISTINCT FROM OLD.nr_trabalho
        OR NEW.nr_item <> OLD.nr_item
        OR NEW.tp_item <> OLD.tp_item
        OR NEW.vl_item <> OLD.vl_item
