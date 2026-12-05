@@ -92,17 +92,18 @@ $q$UPDATE tbl_edicao_evento SET dt_fim_evento = dt_inicio_evento - 1
     WHERE cp_id_edicao = (SELECT edicao_2026 FROM tmp_ref)$q$, 'ck_edicao_evento_datas');
 
 -- A política congelada (D2) recusa antes do CHECK numa edição já aberta; por isso a edição
--- do teste ainda não abriu as inscrições.
+-- do teste ainda não abriu as inscrições (datas relativas ao relógio: abre daqui a 60 dias).
 SELECT pg_temp.fn_espera_erro('RF2 edição agregando a si mesma',
 $q$INSERT INTO tbl_edicao_evento (ce_evento, ano_edicao, dt_inicio_evento, dt_fim_evento, dt_inicio_inscricao,
        dt_fim_inscricao, modalidade_evento, cidade_evento, pais_evento, nr_dias_reserva, nr_dias_limite_reembolso,
        pc_reembolso, ind_exige_credenciamento)
-   SELECT ce_evento, 2027, DATE '2027-11-10', DATE '2027-11-12', TIMESTAMP '2027-03-01 00:00:00',
-          TIMESTAMP '2027-10-31 23:59:59', modalidade_evento, cidade_evento, pais_evento, nr_dias_reserva,
+   SELECT ce_evento, CAST(EXTRACT(YEAR FROM CURRENT_DATE + 300) AS smallint), CURRENT_DATE + 300, CURRENT_DATE + 302,
+          CAST(CURRENT_DATE + 60 AS timestamp), CAST(CURRENT_DATE + 290 AS timestamp),
+          modalidade_evento, cidade_evento, pais_evento, nr_dias_reserva,
           nr_dias_limite_reembolso, pc_reembolso, ind_exige_credenciamento
      FROM tbl_edicao_evento WHERE cp_id_edicao = (SELECT edicao_2026 FROM tmp_ref);
    UPDATE tbl_edicao_evento SET ce_edicao_agregadora = cp_id_edicao
-    WHERE ano_edicao = 2027
+    WHERE ano_edicao = CAST(EXTRACT(YEAR FROM CURRENT_DATE + 300) AS smallint)
       AND ce_evento = (SELECT ce_evento FROM tbl_edicao_evento WHERE cp_id_edicao = (SELECT edicao_2026 FROM tmp_ref))$q$,
 'ck_edicao_evento_agregadora');
 
