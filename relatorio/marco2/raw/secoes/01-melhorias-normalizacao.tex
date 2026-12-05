@@ -6,7 +6,7 @@ No Marco 1, o grupo entregou o MER com 20 entidades e 30 relacionamentos, o mode
 \subsection{Plano de readequação}
 \label{sec:plano}
 
-A Tabela~\ref{tab:plano} liga cada frase da ficha ao problema, à mudança feita, aos requisitos afetados (numeração da Seção~1 do relatório do Marco 1) e ao lugar onde a mudança aparece. As quatro últimas linhas são decisões do próprio grupo, tomadas ao revisar o modelo já corrigido. Os arquivos citados estão em \cod{sql/} na branch \cod{marco2} do repositório \repo.
+A Tabela~\ref{tab:plano} liga cada frase da ficha ao problema, à mudança feita, aos requisitos afetados (numeração da Seção~1 do relatório do Marco 1) e ao lugar onde a mudança aparece. As cinco últimas linhas são decisões do próprio grupo, tomadas ao revisar o modelo já corrigido; a última reúne as seis correções de uma revisão interna do grupo sobre as regras. Os arquivos citados estão em \cod{sql/} na branch \cod{marco2} do repositório \repo.
 
 {\footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -105,6 +105,12 @@ Sobretaxa (achado na readequação)
 & O trigger passa a cobrar só os trabalhos acima do limite, num UPDATE de uma ou de várias linhas
 & RF12, RF19, RE9
 & \cod{06_publicacao.sql}; Tabela~\ref{tab:volumes}\\
+\midrule
+Revisão interna (R1 a R6)
+& R1: trocar o preço e a situação no mesmo comando conferia o saldo e a comprovação com a categoria antiga. R2: a abertura das inscrições podia ser adiada depois de atingida. R3: a cardinalidade mínima só era conferida no INSERT e no DELETE. R4: a capacidade podia cair abaixo da ocupação. R5: uma faixa já usada podia mudar de datas. R6: uma cobertura de inscrição com sobretaxa podia ser retirada
+& R1: os dois exigem comandos separados. R2: a abertura entra na lista congelada. R3: também no UPDATE da FK, pela chave antiga. R4: novo trigger \cod{tg_atividade_capacidade}. R5: datas e edição da faixa usada congeladas. R6: as coberturas só saem pelo cancelamento da inscrição
+& os das regras alteradas
+& \cod{02_readequacao.sql}, casos R1 a R6\\
 \end{longtable}
 }
 
@@ -153,7 +159,27 @@ Autoria ficou em 3FN por escolha. A dependência \cod{ce_inscricao_cobertura} $\
 \subsection{Retirada do FOR UPDATE}
 \label{sec:forupdate}
 
-As quatro ocorrências de \cod{SELECT ... FOR UPDATE} foram trocadas por um \cod{UPDATE} que grava na coluna o próprio valor. O comando é do padrão ISO \cite{iso9075}, obtém o bloqueio da linha até o fim da transação e não dispara trigger nem grava auditoria. Em \cod{03_inscricao}, a linha travada é a do benefício, antes das contagens de uso. Em \cod{05_atividade}, é a da atividade, antes da contagem de vagas. Em \cod{07_certificado}, é a da pessoa, antes da verificação de certificado duplicado. Em \cod{06_publicacao}, o bloqueio era na inscrição que cobre e passou para a linha da pessoa, a mesma que o cancelamento trava, então cobertura e cancelamento não se cruzam. Num teste com duas sessões, a segunda reserva da última vaga de uma atividade esperou a primeira terminar e recebeu ``sem vagas''. Nenhuma função do banco contém \cod{FOR UPDATE} ou \cod{FOR SHARE}, o que também é verificado por teste.
+As quatro ocorrências de \cod{SELECT ... FOR UPDATE} foram trocadas por um \cod{UPDATE} que grava na coluna o próprio valor. O comando é do padrão ISO \cite{iso9075}, obtém o bloqueio da linha até o fim da transação e não dispara trigger nem grava auditoria. Em \cod{03_inscricao}, a linha travada é a do benefício, antes das contagens de uso. Em \cod{05_atividade}, é a da atividade, antes da contagem de vagas. Em \cod{07_certificado}, é a da pessoa, antes da verificação de certificado duplicado. Em \cod{06_publicacao}, o bloqueio era na inscrição que cobre e passou para a linha da pessoa, a mesma que o cancelamento trava, então cobertura e cancelamento não se cruzam. Num teste com duas sessões, a segunda reserva da última vaga de uma atividade esperou a primeira terminar e recebeu ``sem vagas''; o roteiro para repetir o teste está em \cod{sql/99_testes/03_concorrencia.md}. Nenhuma função do banco contém \cod{FOR UPDATE} ou \cod{FOR SHARE}, o que também é verificado por teste.
+
+\subsection{Os triggers que ficaram}
+\label{sec:triggers}
+
+A ficha observou que nem deveria haver trigger para a regra do preço nesta etapa. Para essa regra e para as outras três de coerência entre caminhos, a observação foi atendida: as FKs compostas fazem o trabalho e os triggers saíram. Depois da revisão interna, o banco tem 52 triggers, contando o novo da capacidade. Nenhum deles repete o que uma FK ou um CHECK já garante. Um CHECK só enxerga a própria linha, e uma FK só garante que a chave referenciada existe. O que sobra precisa comparar a linha antiga com a nova, consultar outras tabelas, contar linhas ou gravar em outra tabela. O padrão ISO prevê \cod{CREATE ASSERTION} para regras entre tabelas, mas o PostgreSQL não a implementa. Os 52 se dividem nestas classes:
+\begin{itemize}
+\item transições de estado e campos imutáveis: a situação da inscrição, do pagamento, do documento, da seleção de atividade e do certificado só segue as transições permitidas, e campos como pessoa, data e valor não mudam. Um CHECK não vê o valor anterior;
+\item validações que consultam outras tabelas: a faixa do preço vigente na data da inscrição, o pagamento só para inscrição aguardando pagamento, o documento só para inscrição que ainda aceita documento, os critérios de emissão do certificado;
+\item contagens com serialização: vagas da atividade, capacidade não abaixo da ocupação, limites de uso do benefício, uma cobertura por trabalho, certificado duplicado. Antes de contar, a função trava uma linha com um \cod{UPDATE} sem efeito (Seção~\ref{sec:forupdate});
+\item sobreposição de intervalos: faixas de uma edição e períodos de associação de uma pessoa. A restrição de exclusão do PostgreSQL resolveria, mas não é do padrão ISO;
+\item agregação de um nível: uma edição agregadora não pode ser agregada, e uma agregada não pode ter duas agregadoras;
+\item efeitos derivados: os itens financeiros nascem com a inscrição e com a seleção de atividade paga, a sobretaxa nasce com a cobertura excedente, e o cancelamento propaga para itens, seleções e coberturas;
+\item congelamento histórico (6): políticas da edição depois da abertura, preço em uso, item financeiro, versão do termo, resposta do termo e auditoria;
+\item bloqueio de exclusão (8): inscrição, item, pagamento, documento, certificado, termo, resposta do termo e auditoria;
+\item cardinalidade mínima diferida (12): \emph{constraint triggers} conferidos no fim da transação, quando o pai nasce e quando um filho sai dele por DELETE ou por UPDATE da FK;
+\item auditoria (4): inscrição, documento, pagamento e certificado gravam cada mudança em \cod{tbl_auditoria}.
+\end{itemize}
+As seis primeiras classes somam 22 triggers, distribuídos de \cod{02_consistencia.sql} a \cod{07_certificado.sql}; algumas funções fazem mais de uma coisa, como \cod{fn_periodo_associacao}, que confere a sobreposição e a inscrição de origem.
+
+Fica uma limitação conhecida. O congelamento das datas de uma faixa (R5) consulta se há inscrição na faixa, e a inscrição nova consulta se a faixa está vigente na data dela, mas os dois caminhos não travam a mesma linha. Se uma inscrição nova e uma mudança de datas da mesma faixa acontecerem ao mesmo tempo, em duas transações, elas não são serializadas, e a inscrição pode ficar com uma data fora do período novo da faixa. O caso fica registrado como limitação, sem teste automático.
 
 \FloatBarrier
 \input{secoes/figuras-antes-depois}

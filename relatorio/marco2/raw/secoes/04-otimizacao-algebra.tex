@@ -9,6 +9,8 @@ O enunciado aceita três critérios para escolher as consultas: requisito nuclea
 
 A proposta do planejamento tinha Q01, Q02, Q03, Q04, Q05, Q16, Q20, Q24, Q26 e Q30 entre as intermediárias e Q31, Q32, Q33, Q34, Q35, Q40, Q41, Q44, Q46 e Q50 entre as avançadas. A triagem mostrou que sete delas eram baratas demais: sobrava pouco para otimizar, e o speedup ficaria sensível ao ruído da medição. Elas foram trocadas por consultas mais caras que também atendem requisitos do núcleo: Q01 por Q09, Q03 por Q17, Q04 por Q28, Q33 por Q42, Q34 por Q43, Q46 por Q38 e Q41 por Q48. A Q05 (receita confirmada) e a Q35 (aptidão a certificado, com quatro requisitos) ficaram mesmo sendo baratas, por serem do núcleo financeiro e de certificação.
 
+A Q44 estava na proposta pelo núcleo financeiro e pelo custo, e a parte do custo deixou de valer depois de uma correção. Na primeira versão, um \cod{MAX} correlacionado escolhia o último estorno de cada inscrição, lia 643 mil linhas e levava 30 ms. A revisão interna mostrou que esse \cod{MAX} era um defeito: o cancelamento estorna todos os pagamentos confirmados da inscrição, e a auditoria precisa olhar cada um. Corrigida, a consulta lê só os 117 estornos e roda em menos de 1 ms. Ela continuou no conjunto por ser do núcleo financeiro e por já ter reescrita e índice próprios. Duas outras consultas foram corrigidas depois da seleção, sem mudar o critério: a Q35 passou a usar o predicado de aptidão da emissão do certificado, e a Q38 deixou de contar inscrições canceladas e expiradas, o que tornou a subconsulta correlacionada mais cara (de 22,8 para 38,4 ms no baseline).
+
 A Tabela~\ref{tab:selecao} descreve a complexidade das 20. As junções contam as condições de junção do baseline; as agregações contam os blocos com \cod{GROUP BY} (GB) e os \cod{COUNT(DISTINCT)} (CD); as subconsultas separam as derivadas no \cod{FROM} das correlacionadas; e as linhas lidas somam as varreduras de tabela e de índice, incluindo todas as repetições dos subplanos.
 
 {\footnotesize
@@ -43,17 +45,17 @@ Q30 & I & RE5, RF27 & nuclear financeiro (RF27, troca de categoria), duas junç�
 Q31 & A & RF26, RF13, RE15 & nuclear (RF26), 3 requisitos, duas tabelas grandes pré-agregadas & 5 & 4 & 3 GB & 2 der. & 1 & 30.021\\
 Q32 & A & RF9, RF12, RF13 & nuclear, 3 requisitos, custo estimado de 327 mil: 5 subplanos por inscrição & 5 & 2 & 1 GB & 1 der., 2 corr. & 0 & 27.819\\
 Q35 & A & RF26, RF20, RF21, RF22 & nuclear de certificação e 4 requisitos & 4 & 3 & 2 GB & 1 der. & 0 & 13.539\\
-Q38 & A & RF17, RE6 & custo: duas subconsultas correlacionadas iguais & 5 & 4 & 1 GB & 2 corr. & 0 & 729.126\\
+Q38 & A & RF17, RE6 & custo: duas subconsultas correlacionadas iguais & 5 & 4 & 1 GB & 2 corr. & 0 & 729.074\\
 Q40 & A & RF25, RF9 & custo: auditoria (68.104) agregada e ranqueada por janela & 5 & 4 & 1 GB & 2 der. & 1 & 77.214\\
 Q42 & A & RE2, RE11 & maior custo estimado das 50 (4,1 milhões): \cod{EXISTS} correlacionado por inscrição expirada & 4 & 3 & 1 GB & 1 corr. & 0 & 9.750*\\
 Q43 & A & RE4, RF11 & custo: \cod{EXISTS} correlacionado que varre as seleções 262 vezes & 4 & 3 & 1 GB & 1 corr. & 0 & 566.827\\
-Q44 & A & RF15, RE15 & nuclear financeiro e custo: \cod{MAX} correlacionado leva a laço aninhado & 4 & 3 & 1 GB & 1 der., 1 corr. & 0 & 643.535\\
+Q44 & A & RF15, RE15 & nuclear financeiro: audita cada pagamento estornado contra a política de reembolso da edição (ver texto) & 4 & 3 & 1 GB & 1 der. & 0 & 17.753\\
 Q48 & A & RF30, RE8 & custo: 6 tabelas, dois \cod{COUNT(DISTINCT)}, ordena 9.000 linhas por texto & 6 & 5 & 3 GB, 2 CD & 2 der. & 0 & 36.021\\
 Q50 & A & RE1, RF27, RF6 & 3 requisitos; junção pela FK composta de 4 colunas inscrição $\rightarrow$ preço & 6 & 5 & 2 GB & 1 der. & 0 & 22.318\\
 \end{longtable}
 }
 
-Os planos do baseline mostram dois padrões de custo. O primeiro é a subconsulta correlacionada executada por linha (Q32, Q38, Q42, Q43 e Q44). O PostgreSQL não transforma em junção um \cod{EXISTS} dentro de \cod{CASE}, nem uma subconsulta escalar no \cod{SELECT}, e executa um subplano para cada linha externa, cada um com varredura sequencial ou de índice inteiro. O segundo é a ordenação de milhares de linhas por texto (Q02, Q09, Q16, Q17, Q20, Q26, Q28, Q30, Q35 e Q48). Um \cod{GROUP BY} com \cod{COUNT(DISTINCT)} ou com chaves textuais, como a sigla do evento e o nome da categoria, leva a uma ordenação seguida de agregação sobre todas as linhas da junção, e a comparação de texto na collation \cod{en_US.UTF-8} domina o tempo.
+Os planos do baseline mostram dois padrões de custo. O primeiro é a subconsulta correlacionada executada por linha (Q32, Q38, Q42 e Q43; a Q44 também era assim antes da correção). O PostgreSQL não transforma em junção um \cod{EXISTS} dentro de \cod{CASE}, nem uma subconsulta escalar no \cod{SELECT}, e executa um subplano para cada linha externa, cada um com varredura sequencial ou de índice inteiro. O segundo é a ordenação de milhares de linhas por texto (Q02, Q09, Q16, Q17, Q20, Q26, Q28, Q30, Q35 e Q48). Um \cod{GROUP BY} com \cod{COUNT(DISTINCT)} ou com chaves textuais, como a sigla do evento e o nome da categoria, leva a uma ordenação seguida de agregação sobre todas as linhas da junção, e a comparação de texto na collation \cod{en_US.UTF-8} domina o tempo.
 
 \subsection{Técnicas}
 
@@ -85,11 +87,11 @@ Q16 & x & x & x & x &   & 4 & Q38 & x &   & x & x & x & 4\\
 Q17 &   & x & x & x &   & 3 & Q40 & x & x & x &   &   & 3\\
 Q20 & x & x & x & x &   & 4 & Q42 & x &   & x & x & x & 4\\
 Q24 &   & x & x & x &   & 3 & Q43 & x &   & x & x & x & 4\\
-Q26 & x & x & x & x &   & 4 & Q44 & x &   & x &   & x & 3\\
+Q26 & x & x & x & x &   & 4 & Q44 & x & x & x & x &   & 4\\
 Q28 & x & x & x & x &   & 4 & Q48 &   & x & x & x &   & 3\\
 Q30 & x &   & x & x &   & 3 & Q50 & x & x & x & x &   & 4\\
 \midrule
-Total & 8 & 9 & 10 & 10 & 0 & & Total & 8 & 4 & 10 & 8 & 5 & \\
+Total & 8 & 9 & 10 & 10 & 0 & & Total & 8 & 5 & 10 & 9 & 4 & \\
 \bottomrule
 \multicolumn{14}{@{}p{12.8cm}@{}}{SA = seleção antecipada; PA = projeção antecipada; RJ = reordenação de junções; AA = agregação antecipada; SC = subconsulta correlacionada por junção ou semijunção.}\\
 \end{tabular}
@@ -97,7 +99,7 @@ Total & 8 & 9 & 10 & 10 & 0 & & Total & 8 & 4 & 10 & 8 & 5 & \\
 
 \subsection{Exemplo: Q42}
 
-A Q42 (RE2 e RE11) mede, por faixa de preço, quantas inscrições expiraram e quantas pessoas com inscrição expirada voltaram a se inscrever na mesma edição. Na consulta original, a reinscrição é um \cod{EXISTS} correlacionado dentro de um \cod{CASE}:
+A Q42 (RE2 e RE11) mede, por faixa de preço, quantas inscrições expiraram e quantas dessas inscrições expiradas têm uma inscrição posterior da mesma pessoa na mesma edição. A unidade é a inscrição expirada, e não a pessoa: duas tentativas expiradas da mesma pessoa contam duas vezes. Na consulta original, a reinscrição é um \cod{EXISTS} correlacionado dentro de um \cod{CASE}:
 
 \begin{lstlisting}
 SELECT ev.sg_evento,
@@ -113,7 +115,7 @@ SELECT ev.sg_evento,
                              WHERE i2.ce_pessoa = i.ce_pessoa
                                AND i2.ce_edicao = i.ce_edicao
                                AND i2.dt_inscricao > i.dt_inscricao)
-                THEN 1 ELSE 0 END) AS nr_reinscritas
+                THEN 1 ELSE 0 END) AS nr_expiradas_reinscritas
 FROM tbl_inscricao i
 JOIN tbl_faixa_inscricao f ON f.ce_edicao = i.ce_edicao
                           AND f.nr_faixa = i.nr_faixa
@@ -138,7 +140,7 @@ N = \gamma_{\mathit{edicao},\,\mathit{faixa};\;\mathrm{COUNT}(*),\;\mathrm{SUM}(
 R = \gamma_{\mathit{edicao},\,\mathit{faixa};\;\mathrm{COUNT}(*)}\big(\sigma_{\mathit{status}=\mbox{'EXPIRADA'}}(I) \semij_\theta I_2\big)
 \]
 \[
-\pi_{L,\;\mathrm{COALESCE}(\mathit{nr\_reinscritas},\,0)}\big(((N \ljoin R) \bowtie F) \bowtie D \bowtie E\big)
+\pi_{L,\;\mathrm{COALESCE}(\mathit{nr\_expiradas\_reinscritas},\,0)}\big(((N \ljoin R) \bowtie F) \bowtie D \bowtie E\big)
 \]
 
 \begin{lstlisting}
@@ -152,7 +154,7 @@ SELECT ev.sg_evento,
        n.nr_inscricoes,
        n.nr_expiradas,
        CAST(100.0 * n.nr_expiradas / n.nr_inscricoes AS numeric(5,2)) AS pc_expiracao,
-       COALESCE(r.nr_reinscritas, 0) AS nr_reinscritas
+       COALESCE(r.nr_expiradas_reinscritas, 0) AS nr_expiradas_reinscritas
 FROM (SELECT ce_edicao,
              nr_faixa,
              COUNT(*) AS nr_inscricoes,
@@ -161,7 +163,7 @@ FROM (SELECT ce_edicao,
       GROUP BY ce_edicao, nr_faixa) n
 LEFT JOIN (SELECT e.ce_edicao,
                   e.nr_faixa,
-                  COUNT(*) AS nr_reinscritas
+                  COUNT(*) AS nr_expiradas_reinscritas
            FROM tbl_inscricao e
            WHERE e.status_inscricao = 'EXPIRADA'
              AND EXISTS (SELECT 1

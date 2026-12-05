@@ -31,14 +31,14 @@ Pasta ou arquivo & Conteúdo\\
 \cod{05_metadados/} & consultas ao \cod{information_schema} sobre tabelas, colunas, restrições, triggers, rotinas, visões, permissões e contagem de linhas\\
 \cod{06_consultas/} & as 50 consultas: \cod{intermediarias/Q01.sql} a \cod{Q30.sql} e \cod{avancadas/Q31.sql} a \cod{Q50.sql}, com a tabela-resumo no \cod{README.md}\\
 \cod{07_otimizacao/} & seleção das 20 consultas (\cod{00_selecao.md}); reescritas do Plano 1 e conferência de equivalência (\cod{algebra/}); índices do Plano 2 (\cod{indices/}); medição e cálculo do speedup (\cod{benchmark/})\\
-\cod{99_testes/} & \cod{01_restricoes.sql}, com as restrições e regras de negócio, e \cod{02_readequacao.sql}, com os casos da ficha e as decisões do Marco 2\\
+\cod{99_testes/} & \cod{01_restricoes.sql}, com as restrições e regras de negócio (73 casos); \cod{02_readequacao.sql}, com os casos da ficha, as decisões do Marco 2 e as correções R1 a R6 (61 casos); \cod{03_concorrencia.md}, roteiro manual com duas sessões para a disputa pela última vaga\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Tutorial de reprodução}
 
-A reprodução precisa apenas do PostgreSQL e do pgAdmin (Regra 5). Nenhuma extensão é usada; o PL/pgSQL já vem instalado. O usuário precisa poder criar bancos e papéis, e o superusuário \cod{postgres} atende. Os scripts foram executados no PostgreSQL 18.6. Toda a medição é feita dentro do banco, em SQL e PL/pgSQL, sem linguagem externa.
+A reprodução precisa apenas do PostgreSQL e do pgAdmin (Regra 5). Nenhuma extensão é usada; o PL/pgSQL já vem instalado. O usuário precisa poder criar bancos e papéis, e o superusuário \cod{postgres} atende. Os scripts foram executados no PostgreSQL 18.6. Reproduzir os tempos da Seção~\ref{sec:desempenho} exige o PostgreSQL 18, porque o plano do baseline da Q42 depende do \emph{skip scan}, que só existe a partir dessa versão. Toda a medição é feita dentro do banco, em SQL e PL/pgSQL, sem linguagem externa.
 
 O primeiro passo é baixar o repositório na branch \cod{marco2}, pelo ZIP acima ou com \cod{git clone -b marco2}. Os comandos a seguir rodam no PSQL Tool do pgAdmin. O Query Tool não serve, porque não interpreta os comandos do psql (\cod{\i}, \cod{\ir}, \cod{\cd}) usados nos scripts. Quem preferir o terminal pode usar os mesmos arquivos com \cod{psql -U postgres -d eventos -f <arquivo>}, a partir da raiz do repositório.
 
@@ -59,7 +59,7 @@ O script cria o schema, as tabelas, as regras, os dados, as visões e os papéis
 \i sql/99_testes/01_restricoes.sql
 \i sql/99_testes/02_readequacao.sql
 \end{lstlisting}
-A última linha deve ser \cod{73 | 73 | 0} no primeiro arquivo e \cod{34 | 34 | 0} no segundo. A exploração de metadados é opcional: \cod{\i sql/05_metadados/01_metadados.sql}.
+A última linha deve ser \cod{73 | 73 | 0} no primeiro arquivo e \cod{61 | 61 | 0} no segundo. A disputa pela última vaga de uma atividade precisa de duas sessões abertas ao mesmo tempo e não cabe nesses arquivos; o roteiro, com duas abas do PSQL Tool, está em \cod{sql/99_testes/03_concorrencia.md}. A exploração de metadados é opcional: \cod{\i sql/05_metadados/01_metadados.sql}.
 
 \textbf{4. Consultas.} Cada consulta é um arquivo independente, que já começa com \cod{SET SCHEMA 'eventos';}:
 \begin{lstlisting}[language={}]
@@ -76,7 +76,7 @@ A Tabela~\ref{tab:arquivos} lista os 50 arquivos. Para consultar o banco sem pre
 \cd sql/07_otimizacao/benchmark
 \i 03_resultados.sql
 \end{lstlisting}
-O \cod{01_estrutura.sql} cria o schema \cod{benchmark}, a tabela \cod{tbl_medicao} e a função \cod{fn_medir}. O \cod{99_equivalencia.sql} deve mostrar as 20 consultas com OK (Seção~\ref{sec:algebra}). O \cod{02_executar.sql} roda \cod{VACUUM ANALYZE}, mede o baseline e o Plano 1 sem índices, cria os índices do Plano 2 (chamando \cod{indices/01_criar_indices.sql}), mede o Plano 2 e remove os índices no final, devolvendo o banco ao estado do baseline. O \cod{03_resultados.sql} calcula média, desvio, mínimo, máximo e speedup por consulta e por plano, e grava \cod{resultados.csv} na pasta corrente; por isso o \cod{\cd} antes dele. Os resultados estão na Seção~\ref{sec:desempenho}. As medições ficam no schema \cod{benchmark}, separado do \cod{eventos}, e saem com \cod{DROP SCHEMA benchmark CASCADE}.
+O \cod{01_estrutura.sql} cria o schema \cod{benchmark}, a tabela \cod{tbl_medicao} e a função \cod{fn_medir}. O \cod{99_equivalencia.sql} deve mostrar as 20 consultas com OK (Seção~\ref{sec:algebra}). O \cod{02_executar.sql} roda um único \cod{VACUUM ANALYZE} e, para cada consulta, mede o baseline e o Plano 1 sem índices, cria os índices do Plano 2 (chamando \cod{indices/01_criar_indices.sql}), mede o Plano 2 e remove os índices (\cod{indices/02_remover_indices.sql}), devolvendo o banco ao estado do baseline. O \cod{03_resultados.sql} calcula média, desvio, mínimo, máximo, speedup pareado e razão das médias por consulta e por plano, e grava \cod{resultados.csv} na pasta corrente; por isso o \cod{\cd} antes dele. Os resultados estão na Seção~\ref{sec:desempenho}. As medições ficam no schema \cod{benchmark}, separado do \cod{eventos}, e saem com \cod{DROP SCHEMA benchmark CASCADE}.
 
 \textbf{Recriar do zero.} Os papéis \cod{papel_*} pertencem ao servidor, e não ao banco. Por isso o \cod{main.sql} não roda de novo enquanto eles existirem, nem em dois bancos do mesmo servidor ao mesmo tempo. Para repetir a implantação, apague o banco e depois os papéis:
 \begin{lstlisting}[language={}]

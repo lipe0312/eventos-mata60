@@ -18,7 +18,7 @@ A Tabela~\ref{tab:consultas} mostra, para cada consulta, a categoria, os requisi
 
 O enunciado pede pelo menos 30 intermediárias, com no mínimo três tabelas e dois recursos entre JOIN, GROUP BY, WINDOW e COUNT, e pelo menos 20 avançadas, com no mínimo três tabelas e três recursos entre SUBCONSULTA, JOIN, GROUP BY, WINDOW e COUNT. As intermediárias são Q01 a Q30 e as avançadas, Q31 a Q50. Conferimos as 50 linhas contra essas regras e todas passam. As intermediárias usam de 3 a 6 tabelas e de 2 a 5 recursos; as avançadas, de 3 a 7 tabelas e de 4 a 5 recursos.
 
-Todas foram executadas no banco populado (9.000 inscrições) e todas devolvem linhas: de 2 linhas (Q19, Q27, Q41 e Q44) a 2.204 (Q33). Em Q27, Q30 e Q48 parte das contagens sai zerada, porque a carga não gera seleção em edição agregada, item substituído nem pessoa anonimizada.
+Todas foram executadas no banco populado (9.000 inscrições) e todas devolvem linhas: de 2 linhas (Q19, Q27, Q41 e Q44) a 2.204 (Q33). Em Q27, Q30 e Q48 parte das contagens sai zerada, porque a carga não gera seleção de inscrito da agregadora em atividade da agregada, item substituído nem pessoa anonimizada; as três já tratam o caso quando ele ocorrer.
 
 \input{secoes/tab-consultas}
 
@@ -63,7 +63,7 @@ A consulta junta cinco tabelas. A categoria é alcançada pela chave composta (\
 -- Q38 · Avançada
 -- Requisito(s): RF17, RE6
 -- Pergunta: Algum benefício passou do limite de uso por edição ou do limite do período de vigência?
--- Justificativa: o RF17 e o RE6 limitam o uso de cada benefício por edição e por período de vigência; a consulta confere os dois limites com os usos registrados.
+-- Justificativa: o RF17 e o RE6 limitam o uso de cada benefício por edição e por período de vigência; a consulta confere os dois limites com os usos registrados e, como o trigger do benefício, não conta inscrições canceladas ou expiradas, que liberam o uso.
 -- Tabelas: tbl_beneficio, tbl_instituicao, tbl_inscricao, tbl_edicao_evento, tbl_evento
 -- Recursos: SUBCONSULTA, JOIN, GROUP BY, COUNT
 SET SCHEMA 'eventos';
@@ -78,6 +78,7 @@ SELECT ins.sg_instituicao,
        (SELECT COUNT(*)
         FROM tbl_inscricao i2
         WHERE i2.ce_beneficio = b.cp_id_beneficio
+          AND i2.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
           AND CAST(i2.dt_uso_beneficio AS date) BETWEEN b.dt_inicio_vigencia AND b.dt_fim_vigencia) AS nr_uso_periodo,
        b.nr_limite_periodo,
        CASE
@@ -85,6 +86,7 @@ SELECT ins.sg_instituicao,
            WHEN (SELECT COUNT(*)
                  FROM tbl_inscricao i2
                  WHERE i2.ce_beneficio = b.cp_id_beneficio
+                   AND i2.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
                    AND CAST(i2.dt_uso_beneficio AS date) BETWEEN b.dt_inicio_vigencia AND b.dt_fim_vigencia)
                 > b.nr_limite_periodo THEN 'S'
            ELSE 'N'
@@ -95,9 +97,10 @@ JOIN tbl_inscricao i ON i.ce_beneficio = b.cp_id_beneficio
 JOIN tbl_edicao_evento ed ON ed.cp_id_edicao = i.ce_edicao
 JOIN tbl_evento ev ON ev.cp_id_evento = ed.ce_evento
 WHERE i.dt_uso_beneficio IS NOT NULL
+  AND i.status_inscricao NOT IN ('CANCELADA', 'EXPIRADA')
 GROUP BY ins.sg_instituicao, b.cp_id_beneficio, b.tp_beneficio, b.nr_limite_por_edicao, b.nr_limite_periodo,
          b.dt_inicio_vigencia, b.dt_fim_vigencia, ev.sg_evento, ed.ano_edicao
 ORDER BY ind_acima_limite DESC, ins.sg_instituicao, b.cp_id_beneficio, ev.sg_evento, ed.ano_edicao;
 \end{lstlisting}
 
-O bloco externo junta benefício, instituição, inscrição, edição e evento e conta, por benefício e edição, as inscrições que usaram o benefício. O uso no período de vigência não depende da edição, por isso vem de uma subconsulta escalar correlacionada ao benefício, que conta as inscrições com data de uso dentro da vigência. O \cod{CASE} marca com \cod{'S'} o grupo que passou de qualquer um dos dois limites, e o \cod{ORDER BY} põe essas linhas primeiro. A mesma subconsulta aparece duas vezes, no \cod{SELECT} e no \cod{CASE}, porque é assim que a pergunta se escreve de forma direta. É também o ponto que a reescrita da Seção~\ref{sec:algebra} ataca: o PostgreSQL executa essa subconsulta por grupo, e cada execução varre a tabela de inscrições.
+O bloco externo junta benefício, instituição, inscrição, edição e evento e conta, por benefício e edição, as inscrições que usaram o benefício. Como no trigger do benefício, inscrição cancelada ou expirada libera o uso e fica fora das três contagens. O uso no período de vigência não depende da edição, por isso vem de uma subconsulta escalar correlacionada ao benefício, que conta as inscrições com data de uso dentro da vigência. O \cod{CASE} marca com \cod{'S'} o grupo que passou de qualquer um dos dois limites, e o \cod{ORDER BY} põe essas linhas primeiro. A mesma subconsulta aparece duas vezes, no \cod{SELECT} e no \cod{CASE}, porque é assim que a pergunta se escreve de forma direta. É também o ponto que a reescrita da Seção~\ref{sec:algebra} ataca: o PostgreSQL executa essa subconsulta por grupo, e cada execução varre a tabela de inscrições.

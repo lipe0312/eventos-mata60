@@ -7,24 +7,22 @@ Esta seção compara cada plano de otimização com o baseline. O baseline é a 
 
 As medidas foram feitas no PostgreSQL 18.6, num notebook com macOS. O banco inteiro ocupa 44 MB e cabe no \cod{shared_buffers} de 128 MB. O JIT do PostgreSQL não está disponível nessa instalação (\cod{pg_jit_available()} devolve falso), então não entrou em nenhum tempo.
 
-A medição roda toda dentro do SGBD, em PL/pgSQL, sem linguagem externa (Regra 6). A função \cod{benchmark.fn_medir} executa a consulta uma vez para aquecer o cache e descarta essa execução. Depois a executa 20 vezes com \cod{EXPLAIN (ANALYZE, FORMAT JSON)} e grava em \cod{benchmark.tbl_medicao} o campo \emph{Execution Time} de cada uma. Esse tempo é medido pelo servidor e não inclui rede nem exibição. A instrumentação do \cod{EXPLAIN ANALYZE} acrescenta pouco: na Q42, a consulta direta pelo psql e a medida pelo \cod{EXPLAIN} diferiram em cerca de 3\%. As tabelas e a função ficam no schema \cod{benchmark}, separado do \cod{eventos}.
+A medição roda toda dentro do SGBD, em PL/pgSQL, sem linguagem externa (Regra 6). A função \cod{benchmark.fn_medir} executa a consulta uma vez para aquecer o cache e descarta essa execução. Depois a executa 20 vezes com \cod{EXPLAIN (ANALYZE, FORMAT JSON)} e grava em \cod{benchmark.tbl_medicao} o campo \emph{Execution Time} de cada uma e o instante real da execução, obtido com \cod{clock_timestamp()}. Esse tempo é medido pelo servidor e não inclui rede nem exibição. A instrumentação do \cod{EXPLAIN ANALYZE} acrescenta pouco: na Q42, a consulta direta pelo psql e a medida pelo \cod{EXPLAIN} diferiram em cerca de 3\%. As tabelas e a função ficam no schema \cod{benchmark}, separado do \cod{eventos}.
 
 O script \cod{02_executar.sql} segue esta ordem:
 \begin{enumerate}
-\item remove índices que tenham sobrado e roda \cod{VACUUM ANALYZE}, para que todas as execuções partam do mesmo estado;
-\item para cada consulta, mede as 20 execuções do baseline e, logo em seguida, as 20 do Plano 1, de modo que a execução $i$ dos dois aconteça quase no mesmo instante;
-\item cria os 14 índices e mede as 20 execuções do Plano 2 de cada consulta;
-\item remove os índices.
+\item remove índices que tenham sobrado e roda um único \cod{VACUUM ANALYZE}, que atualiza as estatísticas e o mapa de visibilidade;
+\item para cada consulta, em sequência: 20 execuções do baseline, 20 do Plano 1, criação dos 14 índices, 20 execuções do Plano 2 e remoção dos índices. Cada um desses três blocos tem o seu aquecimento descartado.
 \end{enumerate}
-São 1.260 execuções ao todo, contando os aquecimentos, em cerca de 19 segundos.
+Os três blocos de uma consulta acontecem dentro de cerca de um segundo, então a execução $i$ do baseline e a execução $i$ de cada plano são feitas no mesmo momento da máquina. Os scripts de índice não rodam \cod{ANALYZE}, e os três tratamentos são planejados com as mesmas estatísticas (Seção~\ref{sec:indices}). São 1.260 execuções ao todo, contando os aquecimentos, em cerca de 18 segundos.
 
-Para a consulta $q$ e o plano $p$, com $n = 20$, o speedup médio é a razão entre as médias, e o desvio vem do speedup por execução, pareado pelo número da execução:
+Para a consulta $q$ e o plano $p$, com $n = 20$, o speedup é a média dos quocientes pareados pelo número da execução, e o $\pm$ é o desvio padrão amostral desses quocientes:
 \[
-S(q,p) = \frac{\bar{t}_{\mathrm{base}}}{\bar{t}_{p}}, \qquad
 s_i = \frac{t_{\mathrm{base},i}}{t_{p,i}}, \qquad
+S(q,p) = \bar{s} = \frac{1}{n}\sum_{i=1}^{n} s_i, \qquad
 d_s = \sqrt{\frac{\sum_{i=1}^{n} (s_i - \bar{s})^2}{n-1}}.
 \]
-$S > 1$ quer dizer que o plano ficou mais rápido que o baseline. No resumo por plano, cada plano recebe a média e o desvio padrão amostral dos 20 valores de $S(q,p)$. As fórmulas estão comentadas em \cod{benchmark/03_resultados.sql}, que gera o arquivo \cod{resultados.csv} usado nas tabelas e no gráfico desta seção.
+$S > 1$ quer dizer que o plano ficou mais rápido que o baseline. A razão das médias, $\bar{t}_{\mathrm{base}} / \bar{t}_{p}$, fica no \cod{resultados.csv} como coluna auxiliar, só para conferência. Nesta rodada as duas medidas quase coincidem; a maior diferença é na Q38 do Plano 2 (69,16 contra 67,57), em que a consulta leva 0,57 ms e poucas execuções mais rápidas puxam a média dos quocientes. No resumo por plano, cada plano recebe a média e o desvio padrão amostral dos 20 valores de $S(q,p)$. As fórmulas estão comentadas em \cod{benchmark/03_resultados.sql}, que gera o arquivo \cod{resultados.csv} usado nas tabelas e no gráfico desta seção.
 
 \subsection{Resultados}
 
@@ -37,7 +35,7 @@ A Tabela~\ref{tab:desempenho} traz as 20 consultas, e a Tabela~\ref{tab:resumo-d
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{grafico-speedup}
-\caption{Speedup médio de cada plano em relação ao baseline, por consulta. As barras de erro são o desvio padrão do speedup pareado por execução; a linha tracejada marca speedup 1.}
+\caption{Speedup de cada plano em relação ao baseline, por consulta. A barra é a média dos 20 quocientes pareados, e a barra de erro, o desvio padrão desses quocientes; a linha tracejada marca speedup 1.}
 \label{fig:speedup}
 \end{figure}
 
@@ -45,24 +43,30 @@ A Tabela~\ref{tab:desempenho} traz as 20 consultas, e a Tabela~\ref{tab:resumo-d
 
 \subsection{Plano 1: álgebra relacional}
 
-A reescrita ficou mais rápida que o baseline nas 20 consultas, com speedup de 1,35 a 33,60. Os maiores ganhos vêm da troca de subconsulta correlacionada por junção ou semijunção: Q38, Q42, Q43 e Q44, de 23,78 a 33,60. Nas consultas que agregam muitas linhas, o ganho vem da agregação antecipada. Agrupar pelas chaves inteiras antes de juntar evento, edição e categoria faz o \cod{COUNT(DISTINCT)} deixar de ordenar milhares de linhas por texto; a Q26 ganha 4,48 e a Q30, 6,02. A seleção antecipada e a reordenação de junções, sozinhas, quase não mudam o tempo, porque o otimizador do PostgreSQL já empurra os filtros e escolhe a ordem das junções. A Q40, única avançada sem agregação antecipada nem troca de subconsulta, teve o menor ganho (1,35).
+A reescrita ficou mais rápida que o baseline em 19 consultas e empatou na Q44 (1,02). O speedup foi de 1,02 a 35,64. Os maiores ganhos vêm da troca de subconsulta correlacionada por junção ou semijunção: Q38 (35,64), Q42 (33,83) e Q43 (28,61). Nas consultas que agregam muitas linhas, o ganho vem da agregação antecipada. Agrupar pelas chaves inteiras antes de juntar evento, edição e categoria faz o \cod{COUNT(DISTINCT)} deixar de ordenar milhares de linhas por texto; a Q26 ganha 4,50 e a Q30, 6,83. A seleção antecipada e a reordenação de junções, sozinhas, quase não mudam o tempo, porque o otimizador do PostgreSQL já empurra os filtros e escolhe a ordem das junções. A Q40, única avançada sem agregação antecipada nem troca de subconsulta, teve 1,22.
 
-Nas intermediárias, o speedup médio foi 3,24 $\pm$ 1,27; nas avançadas, 12,09 $\pm$ 13,63. O desvio alto das avançadas reflete a mistura de dois grupos: as quatro consultas com subconsulta correlacionada, acima de 23, e as outras seis, entre 1,35 e 2,61.
+Nas intermediárias, o speedup médio foi 3,26 $\pm$ 1,47; nas avançadas, 10,92 $\pm$ 15,13. O desvio alto das avançadas reflete a mistura de dois grupos: Q38, Q42 e Q43, acima de 28, e as outras sete, entre 1,02 e 2,64. A Q32 também troca subconsultas por junção, mas fica no segundo grupo (2,64); nela, os subplanos do baseline já usavam a chave primária do item e um índice do pagamento (Seção~\ref{sec:indices}).
 
 \subsection{Plano 2: índices}
 
-Os índices deram ganho grande onde há acesso seletivo. Nas subconsultas correlacionadas, o subplano passa a ler uma ou duas entradas do índice a cada execução: Q38 (58,10), Q43 (55,11) e Q44 (65,92). A Q42 ganhou 16,98. Em menor grau, ganharam a auditoria filtrada da Q40 (1,50) e as subconsultas escalares da Q32 (1,42).
+Os índices deram ganho grande onde há acesso seletivo. Nas subconsultas correlacionadas, o subplano deixa de varrer a tabela inteira e passa a ler só as entradas do índice que interessam: Q38 (69,16) e Q43 (59,31). A Q42 ganhou 16,65. Em menor grau, ganharam a seleção dos estornos da Q44 (1,50), as subconsultas escalares da Q32 (1,42) e a auditoria filtrada da Q40 (1,41).
 
-Nas Q38, Q43 e Q44 o índice ganhou da reescrita. Na Q42 foi o contrário: a semijunção por \emph{hash} do Plano 1 (1,98 ms) é mais rápida que as 660 buscas no índice do Plano 2 (3,91 ms).
+Na Q38 e na Q43 o índice ganhou da reescrita. Na Q42 foi o contrário: a semijunção por \emph{hash} do Plano 1 (1,97 ms) é mais rápida que as 660 buscas no índice do Plano 2 (4,02 ms).
 
-Nas outras 14 consultas, o tempo está na ordenação e na agregação, e o speedup do Plano 2 ficou entre 0,96 e 1,16. O índice é usado no plano de todas elas, mas só troca a leitura de uma tabela larga pela de um índice estreito, ou entrega as linhas na ordem da edição. Cinco consultas ficaram abaixo de 1: Q02 (0,98), Q16 (0,98), Q17 (0,96), Q24 (0,99) e Q26 (0,98). As cinco usam índice, e as diferenças, de 1\% a 4\%, estão dentro da deriva entre fases descrita adiante. Os valores foram mantidos como saíram.
+Nas outras 14 consultas, o tempo está na ordenação e na agregação, e o speedup do Plano 2 ficou entre 0,98 e 1,12. O índice é usado no plano de todas elas, mas só troca a leitura de uma tabela larga pela de um índice estreito, ou entrega as linhas na ordem da edição. Três consultas ficaram abaixo de 1: Q02 (0,98), Q16 (0,99) e Q24 (0,99). As três usam índice e perdem no máximo 2\%, o que fica na faixa de variação entre blocos; não há no plano um passo que explique a perda. Os valores foram mantidos como saíram.
 
-Por isso o resumo do Plano 2 é tão desigual: 1,04 $\pm$ 0,07 nas intermediárias e 20,33 $\pm$ 27,74 nas avançadas. O speedup médio geral (10,68) é maior que o do Plano 1 (7,66), mas vem de quatro consultas; o ganho é de pelo menos 10\% em 9 das 20 consultas, contra 20 das 20 no Plano 1.
+Por isso o resumo do Plano 2 é tão desigual: 1,04 $\pm$ 0,05 nas intermediárias e 15,37 $\pm$ 26,30 nas avançadas. O speedup médio geral (8,20) é maior que o do Plano 1 (7,09), mas vem de três consultas. O speedup foi de pelo menos 1,10 em 7 das 20 consultas no Plano 2, contra 19 das 20 no Plano 1.
+
+\subsection{O efeito da correção da Q44}
+
+A Q44 foi corrigida entre a primeira rodada do benchmark e esta (Seção~\ref{sec:selecao}). A versão antiga escolhia o último estorno de cada inscrição com um \cod{MAX} correlacionado, e o baseline levava cerca de 30 ms; ela estava entre os maiores ganhos dos dois planos, porque a reescrita e o índice atacavam esse subplano. A versão corrigida audita cada um dos 117 estornos, sem subconsulta correlacionada, e o baseline caiu para 0,86 ms. Sem o subplano, a reescrita não tem o que transformar (1,02), e o índice só acelera a leitura dos estornos (1,50). Na mesma revisão, a Q38 passou a filtrar a situação da inscrição dentro da subconsulta correlacionada, e o baseline dela subiu de 22,8 para 38,4 ms.
 
 \subsection{Limitações}
 
 O banco é pequeno e fica no cache. Depois do aquecimento, as páginas que a consulta usa já estão na memória, então os números medem sobretudo processamento (junção, ordenação e agregação) e quase nada de leitura em disco. Os speedups valem para este volume e este estado de cache; não medimos o comportamento com tabelas maiores que a memória.
 
-Dentro de uma fase, o ruído é pequeno: a mediana do desvio padrão é 1,5\% da média. Os maiores casos são o Plano 1 da Q30 (24\%: roda em cerca de 1,6 ms, mas 3 das 20 execuções passaram de 2,9 ms) e o baseline da Q40 (17\%: duas execuções de 17,4 e 19,8 ms, com as outras entre 11,4 e 12,6 ms). Entre fases separadas por alguns segundos aparece uma deriva de até 8\%. Numa rodada de teste, a Q09 medida de novo sem índices, logo depois do benchmark, passou de 13,0 para 13,6 ms, e uma consulta com o plano idêntico ao do baseline chegou a dar speedup de 0,92 no Plano 2. Como o Plano 2 é medido depois da fase sem índices, essa deriva entra no speedup dele. O desvio pareado da Tabela~\ref{tab:desempenho} mede a variação dentro da fase e não capta essa deriva. O Plano 1 é menos afetado, porque o baseline e a reescrita de cada consulta rodam em sequência.
+Dentro de um bloco, o ruído é pequeno: a mediana do desvio padrão é 2,3\% da média. Os maiores casos são o Plano 2 da Q38 (18\%: roda em cerca de 0,57 ms, entre 0,47 e 0,86 ms) e o Plano 2 da Q30 (17\%: uma execução de 19,0 ms, enquanto as outras ficaram perto de 10,3 a 11 ms). Numa rodada anterior, em que o Plano 2 de todas as consultas era medido só depois de toda a fase sem índices, apareceu uma deriva lenta da máquina de até 8\% entre fases separadas por alguns segundos, e ela entrava no speedup do Plano 2. Com os três tratamentos de cada consulta em sequência e o quociente pareado, essa deriva quase não entra no resultado.
 
-O estado das estatísticas pesa no baseline. Num banco recém-carregado, só com \cod{ANALYZE}, o subplano da Q42 usou varredura sequencial e levou cerca de 205 ms. Depois do \cod{VACUUM ANALYZE} feito no início do benchmark, ele passa a usar a chave única \cod{uq_inscricao_pessoa_edicao} com \emph{skip scan} e cai para cerca de 66 ms. Todos os números desta seção são do estado após o \cod{VACUUM ANALYZE}.
+O estado das estatísticas pesa no baseline. Num banco recém-carregado, só com \cod{ANALYZE}, o subplano da Q42 usou varredura sequencial e levou cerca de 205 ms. Depois do \cod{VACUUM ANALYZE} feito no início do benchmark, ele passa a usar a chave única \cod{uq_inscricao_pessoa_edicao} com \emph{skip scan} e cai para cerca de 67 ms. Todos os números desta seção são do estado após o \cod{VACUUM ANALYZE}.
+
+\textbf{Dependência da versão.} Os números são do PostgreSQL 18.6, e reproduzi-los exige o PostgreSQL 18, porque em outra versão os planos mudam. O \emph{skip scan} que define o baseline da Q42 só existe a partir do 18. Num teste externo no PostgreSQL 16, o baseline da Q42 ficou em cerca de 445 ms, a reescrita da Q48 deu speedup 0,95, e o resumo ficou em 9,08 $\pm$ 15,63 no Plano 1 e 18,86 $\pm$ 37,51 no Plano 2.
