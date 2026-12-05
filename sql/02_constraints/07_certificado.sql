@@ -9,17 +9,18 @@ BEGIN
     IF NEW.status_certificado <> 'VALIDO' THEN
         RAISE EXCEPTION 'fn_certificado_insert: todo certificado é emitido como VALIDO';
     END IF;
-    IF (NEW.tp_certificado = 'ATIVIDADE') <> (NEW.ce_atividade IS NOT NULL) THEN
+    IF (NEW.tp_certificado = 'ATIVIDADE') <> (NEW.nr_atividade IS NOT NULL) THEN
         RAISE EXCEPTION 'fn_certificado_insert: apenas certificado de ATIVIDADE referencia atividade';
     END IF;
 
-    PERFORM 1 FROM tbl_pessoa WHERE cp_id_pessoa = NEW.ce_pessoa FOR UPDATE;
+    -- Bloqueio ISO: UPDATE sem efeito na pessoa serializa as emissões concorrentes antes da verificação de duplicidade.
+    UPDATE tbl_pessoa SET ind_anonimizada = ind_anonimizada WHERE cp_id_pessoa = NEW.ce_pessoa;
     IF EXISTS (
         SELECT 1 FROM tbl_certificado
          WHERE ce_pessoa = NEW.ce_pessoa
            AND ce_edicao = NEW.ce_edicao
            AND tp_certificado = NEW.tp_certificado
-           AND ce_atividade IS NOT DISTINCT FROM NEW.ce_atividade
+           AND nr_atividade IS NOT DISTINCT FROM NEW.nr_atividade
            AND status_certificado = 'VALIDO'
     ) THEN
         RAISE EXCEPTION 'fn_certificado_insert: já existe certificado válido para a mesma finalidade';
@@ -31,10 +32,8 @@ BEGIN
         v_apto := EXISTS (
             SELECT 1
               FROM tbl_inscricao i
-              JOIN tbl_preco p ON p.cp_id_preco = i.ce_preco
-              JOIN tbl_categoria_inscricao c ON c.cp_id_categoria = p.ce_categoria
              WHERE i.ce_pessoa = NEW.ce_pessoa
-               AND c.ce_edicao = NEW.ce_edicao
+               AND i.ce_edicao = NEW.ce_edicao
                AND i.status_inscricao IN ('PAGA', 'CONCLUIDA')
                AND (NOT v_edicao.ind_exige_credenciamento OR i.dt_credenciamento IS NOT NULL)
                AND (
@@ -55,7 +54,8 @@ BEGIN
               JOIN tbl_inscricao_atividade ia ON ia.ce_inscricao = i.cp_id_inscricao
              WHERE i.ce_pessoa = NEW.ce_pessoa
                AND i.status_inscricao IN ('PAGA', 'CONCLUIDA')
-               AND ia.ce_atividade = NEW.ce_atividade
+               AND ia.ce_edicao_atividade = NEW.ce_edicao
+               AND ia.nr_atividade = NEW.nr_atividade
                AND ia.status_inscricao_atividade = 'CONFIRMADA'
                AND ia.dt_presenca IS NOT NULL
         );
@@ -63,9 +63,8 @@ BEGIN
         v_apto := EXISTS (
             SELECT 1
               FROM tbl_autoria a
-              JOIN tbl_trabalho t ON t.cp_id_trabalho = a.ce_trabalho
              WHERE a.ce_pessoa = NEW.ce_pessoa
-               AND t.ce_edicao = NEW.ce_edicao
+               AND a.ce_edicao = NEW.ce_edicao
         );
     ELSE
         v_apto := EXISTS (
@@ -91,7 +90,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = eventos AS $$
 BEGIN
     IF NEW.ce_pessoa <> OLD.ce_pessoa
        OR NEW.ce_edicao <> OLD.ce_edicao
-       OR NEW.ce_atividade IS DISTINCT FROM OLD.ce_atividade
+       OR NEW.nr_atividade IS DISTINCT FROM OLD.nr_atividade
        OR NEW.cd_validacao <> OLD.cd_validacao
        OR NEW.tp_certificado <> OLD.tp_certificado
        OR NEW.dt_emissao <> OLD.dt_emissao
