@@ -3,10 +3,10 @@
 
 \subsection{Links}
 
-Todo o código do Marco 2 está no repositório público \repo, na branch \cod{marco2}. A branch \cod{main} guarda a entrega do Marco 1. Os modelos do Marco 2 estão no brModelo, com visualização pública. Nenhum dos links exige autenticação.
+Todo o código do Marco 2 está no repositório público \repo, na branch \cod{main}. A entrega do Marco 1 continua no histórico do repositório e o relatório dela, em \cod{relatorio/marco1}. Os modelos do Marco 2 estão no brModelo, com visualização pública. Nenhum dos links exige autenticação.
 \begin{flushleft}\footnotesize
-Repositório, branch \cod{marco2}: \url{https://github.com/lipe0312/eventos-mata60/tree/marco2}\\
-Código em ZIP: \url{https://github.com/lipe0312/eventos-mata60/archive/refs/heads/marco2.zip}\\
+Repositório: \url{https://github.com/lipe0312/eventos-mata60}\\
+Código em ZIP: \url{https://github.com/lipe0312/eventos-mata60/archive/refs/heads/main.zip}\\
 Modelo conceitual: \url{https://app.brmodeloweb.com/publicview/6b1390a8f1d90721f9e0c60e}\\
 Modelo lógico: \url{https://app.brmodeloweb.com/publicview/6b1390c8f1d90721f9e0c615}
 \end{flushleft}
@@ -40,7 +40,7 @@ Pasta ou arquivo & Conteúdo\\
 
 A reprodução precisa apenas do PostgreSQL e do pgAdmin (Regra 5). Nenhuma extensão é usada; o PL/pgSQL já vem instalado. O usuário precisa poder criar bancos e papéis, e o superusuário \cod{postgres} atende. Os scripts foram executados no PostgreSQL 18.6. Reproduzir os tempos da Seção~\ref{sec:desempenho} exige o PostgreSQL 18, porque o plano do baseline da Q42 depende do \emph{skip scan}, que só existe a partir dessa versão. Toda a medição é feita dentro do banco, em SQL e PL/pgSQL, sem linguagem externa.
 
-O primeiro passo é baixar o repositório na branch \cod{marco2}, pelo ZIP acima ou com \cod{git clone -b marco2}. Os comandos a seguir rodam no PSQL Tool do pgAdmin. O Query Tool não serve, porque não interpreta os comandos do psql (\cod{\i}, \cod{\ir}, \cod{\cd}) usados nos scripts. Quem preferir o terminal pode usar os mesmos arquivos com \cod{psql -U postgres -d eventos -f <arquivo>}, a partir da raiz do repositório.
+O primeiro passo é baixar o repositório, pelo ZIP acima ou com \cod{git clone}. Os comandos a seguir rodam no PSQL Tool do pgAdmin. O Query Tool não serve, porque não interpreta os comandos do psql (\cod{\i}, \cod{\ir}, \cod{\cd}) usados nos scripts. Quem preferir o terminal pode usar os mesmos arquivos com \cod{psql -U postgres -d eventos -f <arquivo>}, a partir da raiz do repositório.
 
 \textbf{1. Criar o banco.} No pgAdmin, crie o banco \cod{eventos} com codificação UTF8 e, como modelo, \cod{template0} (aba Definition). Pelo terminal, o equivalente é:
 \begin{lstlisting}[language={}]
@@ -87,6 +87,6 @@ No pgAdmin, o mesmo se faz apagando o banco \cod{eventos} pela árvore e executa
 
 \subsection{Arquivos das consultas}
 
-O código completo das 50 consultas está em \url{https://github.com/lipe0312/eventos-mata60/tree/marco2/sql/06_consultas}, e o das 20 reescritas, em \url{https://github.com/lipe0312/eventos-mata60/tree/marco2/sql/07_otimizacao/algebra}. A Tabela~\ref{tab:arquivos} dá o caminho de cada consulta.
+O código completo das 50 consultas está em \url{https://github.com/lipe0312/eventos-mata60/tree/main/sql/06_consultas}, e o das 20 reescritas, em \url{https://github.com/lipe0312/eventos-mata60/tree/main/sql/07_otimizacao/algebra}. A Tabela~\ref{tab:arquivos} dá o caminho de cada consulta.
 
 \input{secoes/tab-arquivos}

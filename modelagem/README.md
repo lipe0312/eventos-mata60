@@ -10,7 +10,7 @@ MER na notação de Peter Chen, feito no brModelo (Regra 1).
 | `conceitual/mer-conceitual-final.pdf` | Marco 1: 20 entidades, 30 relacionamentos e todos os atributos | Histórico. Entregue no Marco 1 |
 | `logico/modelo-logico-final.pdf` | Marco 1: modelo lógico, 24 tabelas e 37 chaves estrangeiras | Histórico. Entregue no Marco 1 |
 | `conceitual/mer-conceitual-marco2.pdf` | Marco 2: 21 entidades (12 fortes, 5 fracas com identificador parcial, 4 associativas) e 30 relacionamentos | Atual. [Versão pública no brModelo](https://app.brmodeloweb.com/publicview/6b1390a8f1d90721f9e0c60e) |
-| `logico/modelo-logico-marco2.pdf` | Marco 2: 24 tabelas com chaves compostas nas fracas e associativas | Atual. Conferido com a DDL da branch `marco2`. [Versão pública no brModelo](https://app.brmodeloweb.com/publicview/6b1390c8f1d90721f9e0c615) |
+| `logico/modelo-logico-marco2.pdf` | Marco 2: 24 tabelas com chaves compostas nas fracas e associativas | Atual. Conferido com a DDL. [Versão pública no brModelo](https://app.brmodeloweb.com/publicview/6b1390c8f1d90721f9e0c615) |
 
 Da V1 para a versão final:
 - o escopo caiu de 34 para 20 entidades: subtipos de pagamento, reembolso, políticas, regra de certificação, modalidade, sessão, credenciamento, histórico de status e usuário administrativo viraram atributos, relacionamentos ou foram absorvidos por Auditoria e Pessoa,

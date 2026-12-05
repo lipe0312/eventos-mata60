@@ -2,12 +2,35 @@
 
 Banco de dados do EventOS, sistema de gestão de eventos científicos da SBTC (Caso 1), em PostgreSQL.
 
+## Para a correção do Marco 2 (OCRA)
+
+| O quê | Onde |
+|-------|------|
+| **Relatório do Marco 2 (PDF)** | [`relatorio/marco2/final/relatorio-marco2.pdf`](relatorio/marco2/final/relatorio-marco2.pdf) · fonte LaTeX em [`relatorio/marco2/raw/`](relatorio/marco2/raw/) |
+| MER conceitual do Marco 2 | [PDF](modelagem/conceitual/mer-conceitual-marco2.pdf) · [brModelo (público)](https://app.brmodeloweb.com/publicview/6b1390a8f1d90721f9e0c60e) |
+| Modelo lógico do Marco 2 | [PDF](modelagem/logico/modelo-logico-marco2.pdf) · [brModelo (público)](https://app.brmodeloweb.com/publicview/6b1390c8f1d90721f9e0c615) |
+| Banco readequado (DDL, regras, carga) | [`sql/`](sql/) · [`sql/main.sql`](sql/main.sql) executa tudo na ordem |
+| Testes da readequação (casos E13 da ficha e regras novas) | [`sql/99_testes/02_readequacao.sql`](sql/99_testes/02_readequacao.sql) · concorrência à mão em [`sql/99_testes/03_concorrencia.md`](sql/99_testes/03_concorrencia.md) |
+| 50 consultas (30 intermediárias e 20 avançadas), com requisito | [`sql/06_consultas/`](sql/06_consultas/) · tabela em [`sql/06_consultas/README.md`](sql/06_consultas/README.md) |
+| Otimização das 20 consultas (álgebra relacional e índices) e benchmark | [`sql/07_otimizacao/`](sql/07_otimizacao/) · ordem de execução em [`sql/07_otimizacao/README.md`](sql/07_otimizacao/README.md) |
+| Resultados medidos (20 execuções por plano) | [`sql/07_otimizacao/benchmark/resultados.csv`](sql/07_otimizacao/benchmark/resultados.csv) |
+| Tutorial de reprodução | seção [Como executar](#como-executar) abaixo e [`docs/reproducao.md`](docs/reproducao.md) |
+
+Roteiro curto, só com PostgreSQL e pgAdmin (PSQL Tool):
+
+1. Criar o banco `eventos` (UTF8, template `template0`) e executar `\i sql/main.sql`.
+2. Executar `\i sql/99_testes/01_restricoes.sql` e `\i sql/99_testes/02_readequacao.sql`. A última linha de cada um mostra `casos | OK | falhas`, com 0 falhas (73 e 61 casos).
+3. Executar qualquer consulta de `sql/06_consultas/`.
+4. Para o benchmark, seguir [`sql/07_otimizacao/README.md`](sql/07_otimizacao/README.md). Os tempos do relatório foram medidos no PostgreSQL 18.6; em outra versão os planos de execução e os speedups mudam.
+
+O relatório do Marco 1 continua em [`relatorio/marco1/final/relatorio-marco1.pdf`](relatorio/marco1/final/relatorio-marco1.pdf).
+
 ## Estrutura
 
 | Pasta | Conteúdo |
 |-------|----------|
 | `modelagem/` | MER conceitual (Peter Chen, brModelo), legenda de cores e modelo lógico, por versão |
-| `sql/` | Banco do Marco 2 (branch `marco2`): `sql/main.sql` executa tudo na ordem; consultas em `sql/06_consultas`, otimização e medição em `sql/07_otimizacao` |
+| `sql/` | Banco do Marco 2: `sql/main.sql` executa tudo na ordem; consultas em `sql/06_consultas`, otimização e medição em `sql/07_otimizacao` |
 | `relatorio/` | Relatórios do Marco 1 e do Marco 2 no [modelo de Capítulo de Livro da SBC](https://www.sbc.org.br/wp-content/uploads/2024/07/modeloparapublicaodecaptulosdelivros.zip): PDF e fonte LaTeX para o Overleaf |
 | `docs/` | Tutorial de reprodução detalhado |
 | `docker/` | Ponto de entrada opcional para subir PostgreSQL e pgAdmin em containers |
@@ -63,7 +86,7 @@ No Windows, os mesmos comandos funcionam no *SQL Shell (psql)* ou no Prompt, tro
 1. Criar o banco `eventos` (aba *Definition*: Encoding `UTF8`, Template `template0`).
 2. Clicar com o botão direito no banco e abrir o **PSQL Tool**. O *Query Tool* não executa os comandos `\ir` do script principal.
 3. Executar `\i '/caminho/para/eventos-mata60/sql/main.sql'`.
-4. Executar os testes da mesma forma: `\i '/caminho/para/eventos-mata60/sql/99_testes/01_restricoes.sql'`.
+4. Executar os testes da mesma forma: `\i '/caminho/para/eventos-mata60/sql/99_testes/01_restricoes.sql'` e `\i '/caminho/para/eventos-mata60/sql/99_testes/02_readequacao.sql'`.
 
 ### Opção 3 · Docker (opcional)
 
@@ -79,7 +102,7 @@ Sobe PostgreSQL 18 e pgAdmin (http://localhost:5050) e executa `sql/main.sql` na
 |-------|---------|--------|
 | 1 · MIBD | DDL, regras, população, visões, metadados e testes | concluído |
 | 1 · MIBD | MER conceitual, modelo lógico e relatório SBC (PDF e fonte) | concluído |
-| 2 · OCRA | Readequação e normalização: novo MER e lógico, DDL com chaves compostas, carga e testes (73 + 34 casos) | concluído |
+| 2 · OCRA | Readequação e normalização: novo MER e lógico, DDL com chaves compostas, carga e testes (73 + 61 casos) | concluído |
 | 2 · OCRA | 50 consultas (30 intermediárias e 20 avançadas), dois planos de otimização em 20 consultas e análise de desempenho | concluído |
 | 2 · OCRA | Relatório SBC em `relatorio/marco2/` (PDF e fonte) | concluído |
 
